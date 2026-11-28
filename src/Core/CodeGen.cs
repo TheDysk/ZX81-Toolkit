@@ -143,6 +143,15 @@ namespace ZX81Compiler
         /// write the listing into the .p file as ordinary ZX81 BASIC, which the ZX81 runs
         /// itself (BasicOnly.cs). Ram can then also be 1 or 2 (an unexpanded ZX81).</summary>
         public bool BasicOnly;
+        /// <summary>Put the machine code in line 0 instead of line 1 (--line0, #CODE_LINE0,
+        /// the GUI's "Machine code in line 0" box). Line 0 can't be brought down to be
+        /// edited on a ZX81, which protects the code; line 1, the default, is an ordinary
+        /// line. The code is at 16514 either way, so nothing else changes.</summary>
+        public bool CodeLine0;
+        /// <summary>The line that chooses line 0 in a listing.</summary>
+        public const string CodeLine0Directive = "#CODE_LINE0";
+        /// <summary>Is this line the #CODE_LINE0 directive?</summary>
+        public static bool IsCodeLine0(string line) { return (line ?? "").Trim().ToUpperInvariant() == CodeLine0Directive; }
     }
 
     public class CodeGen

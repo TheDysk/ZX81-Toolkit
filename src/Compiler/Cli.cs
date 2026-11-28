@@ -61,6 +61,11 @@ Output (also chosen by a #BASIC_ONLY line in the listing):
                    filled in, every line is checked; numbers are always full floating
                    point). Can be used with --ram 1 or 2 for an unexpanded ZX81.
 
+Machine code line:
+  --line0          put the machine code in line 0 (0 REM ...) instead of line 1, the
+                   default. A ZX81 won't bring line 0 down to be edited, so the code
+                   can't be damaged by mistake. Also chosen by a #CODE_LINE0 line.
+
 Other options:
   --ram N          RAM the program is for: 16 (16K, the default), or 32 or 64 for a 32K
                    or 64K RAM pack; with --basic-only also 1 or 2 (an unexpanded ZX81)
@@ -113,6 +118,7 @@ read, 3 compiled but the emulator couldn't be started.
                     case "--strict-int": opt.Numbers = NumberMode.IntegerOnly; break;   // the same as --float int
                     case "--labels": opt.Labels = true; break;                  // like #LABELS in the listing
                     case "--basic-only": opt.BasicOnly = true; break;           // like #BASIC_ONLY: ordinary BASIC, not compiled
+                    case "--line0": opt.CodeLine0 = true; break;                // like #CODE_LINE0: the machine code in line 0, not line 1
                     case "--run": run = true; break;                           // start the emulator afterwards
                     case "--emulator": emulator = args[++i]; run = true; break; // ... this one (not saved)
                     case "--version":

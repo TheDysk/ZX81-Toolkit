@@ -96,7 +96,8 @@ namespace ZX81Compiler
                 sb.AppendLine("# Compile with: Max string length " + r.Recovered.Options.MaxString +
                     ", BREAK check " + (r.Recovered.Options.BreakCheck ? "on" : "off") + ", auto-run " + (r.Recovered.Options.Autorun ? "on" : "off") +
                     ", RAM " + r.Recovered.Options.Ram + "K, numbers: " + NumberModes.Display[(int)r.Recovered.Options.Numbers].ToLowerInvariant() +
-                    " (the " + NumberModes.Directives[(int)r.Recovered.Options.Numbers] + " line below sets it)");
+                    " (the " + NumberModes.Directives[(int)r.Recovered.Options.Numbers] + " line below sets it)" +
+                    ", machine code in line " + (r.Recovered.Options.CodeLine0 ? "0 (the " + Options.CodeLine0Directive + " line below sets it)" : "1"));
                 foreach (var n in r.Recovered.Notes) sb.AppendLine("# " + n);
             }
             else
@@ -147,7 +148,8 @@ namespace ZX81Compiler
                 sb.AppendLine("COMPILED BY THE ZX81 BASIC COMPILER");
                 foreach (var n in r.Recovered.Notes) sb.AppendLine("  " + n);
                 if (r.Recovered.Success)
-                    sb.AppendLine("  Options detected: max string length " + r.Recovered.Options.MaxString + ", BREAK check " + (r.Recovered.Options.BreakCheck ? "on" : "off") + ", RAM " + r.Recovered.Options.Ram + "K" + (r.Recovered.Options.Ram > 16 ? " (variables at " + Z80Disasm.Hex(r.Recovered.BssStart, 4) + " and up)" : ""));
+                    sb.AppendLine("  Options detected: max string length " + r.Recovered.Options.MaxString + ", BREAK check " + (r.Recovered.Options.BreakCheck ? "on" : "off") + ", RAM " + r.Recovered.Options.Ram + "K" + (r.Recovered.Options.Ram > 16 ? " (variables at " + Z80Disasm.Hex(r.Recovered.BssStart, 4) + " and up)" : "") +
+                        (r.Recovered.CodeLine >= 0 ? ", machine code in line " + r.Recovered.CodeLine + (r.Recovered.CodeLine == 0 ? " (protected from editing)" : "") : ""));
                 if (r.Recovered.Success)
                     sb.AppendLine("  Numbers: " + NumberModes.Describe(r.Recovered.Options.Numbers) +
                         (r.Recovered.Options.Numbers == NumberMode.FloatIslands ? " - or integer only, which makes the same code when no floating point is used" : ""));

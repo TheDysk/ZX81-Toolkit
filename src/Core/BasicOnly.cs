@@ -68,6 +68,10 @@ namespace ZX81Compiler
                         " has no effect with BASIC only output: the ZX81's own BASIC always uses full floating point" });
             }
 
+            foreach (string raw in text.Replace("\r", "").Split('\n'))
+                if (Options.IsCodeLine0(raw))
+                    diags.Add(new Diagnostic { BasicLine = -1, Message = "the line " + Options.CodeLine0Directive + " has no effect with BASIC only output: there is no machine code line" });
+
             // 1. labels -> line numbers (keeping every text line in place). Always done here,
             //    so lines without a number are numbered even with no labels in the listing:
             //    getting a listing written on the PC into a ZX81 is what this is for

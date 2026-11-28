@@ -42,7 +42,7 @@ namespace ZX81Compiler
         // ---- controls ----
         readonly TextBox editor;                               // the BASIC listing
         readonly ListBox messages;                             // errors / warnings (Diagnostic objects) and summaries (strings)
-        readonly CheckBox chkAutorun, chkBreak, chkLower, chkAsm;   // the compile options
+        readonly CheckBox chkAutorun, chkBreak, chkLower, chkAsm, chkLine0;   // the compile options
         readonly NumericUpDown numMaxStr;                      // Options.MaxString
         readonly ComboBox cbRam;                               // Options.Ram: 1K, 2K (BASIC only), 16K, 32K or 64K
         readonly ComboBox cbOutput;                            // Options.BasicOnly: machine code (compiled) or BASIC only
@@ -87,7 +87,7 @@ namespace ZX81Compiler
             var help = new ToolStripMenuItem("&Help");
             help.DropDownItems.Add(new ToolStripMenuItem("&How it works / Supported BASIC...", null, (s, e) => ShowHelp(), Keys.F1));
             help.DropDownItems.Add(new ToolStripMenuItem("&About", null, (s, e) => MessageBox.Show(this,
-                "ZX81 BASIC Compiler " + Versions.Show(Versions.Compiler) + "\n\nCompiles a ZX81 BASIC text listing into Z80 machine code held in line 0 (REM), with line 10 RAND USR 16514, saved as a .p file.\n\nTarget: ZX81 with 16K, 32K or 64K RAM; BASIC only output (not compiled) runs on any ZX81." + UiCommon.AboutText, "About")));
+                "ZX81 BASIC Compiler " + Versions.Show(Versions.Compiler) + "\n\nCompiles a ZX81 BASIC text listing into Z80 machine code held in line 1 (a REM; or line 0 if chosen), with line 10 RAND USR 16514, saved as a .p file.\n\nTarget: ZX81 with 16K, 32K or 64K RAM; BASIC only output (not compiled) runs on any ZX81." + UiCommon.AboutText, "About")));
             menu.Items.Add(file); menu.Items.Add(build); menu.Items.Add(BuildToolsMenu()); menu.Items.Add(options); menu.Items.Add(help);
 
             // ---- toolbar ----
@@ -112,6 +112,7 @@ namespace ZX81Compiler
             chkBreak = new CheckBox { Text = "BREAK (SPACE) stops program", Checked = true, AutoSize = true };
             chkLower = new CheckBox { Text = "Lower case in strings = inverse", Checked = false, AutoSize = true };
             chkAsm = new CheckBox { Text = "Also save .asm listing", Checked = false, AutoSize = true };
+            chkLine0 = new CheckBox { Text = "Machine code in line 0", Checked = false, AutoSize = true };
             var lblNum = new Label { Text = "Numbers:", AutoSize = true, Padding = new Padding(0, 4, 0, 0) };
             cbNumbers = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 150 };
             cbNumbers.Items.AddRange(NumberModes.Display);    // in NumberMode order
@@ -130,6 +131,7 @@ namespace ZX81Compiler
             var tips = new ToolTip();   // the hints shown when the mouse rests on an option
             tips.SetToolTip(chkAutorun, "The program starts by itself when loaded (via line 10 RAND USR 16514).");
             tips.SetToolTip(chkBreak, "Checks the BREAK key on every GOTO and NEXT, like ZX81 BASIC. Untick for games that use SPACE.");
+            tips.SetToolTip(chkLine0, "Put the machine code in line 0 (0 REM ...) instead of line 1.\nA ZX81 won't let line 0 be edited, so the code can't be damaged by mistake, but it can't be edited or deleted on the ZX81 either.\nA #CODE_LINE0 line in the listing ticks this too.");
             tips.SetToolTip(chkLower, "If ticked, lower case letters inside \"strings\" become inverse video letters.");
             string numTip = "How numbers are worked out:\n" +
                 "Full floating point (default): exactly as the ZX81 - 7/2 is 3.5, variables keep fractions. Slower.\n" +
@@ -147,7 +149,7 @@ namespace ZX81Compiler
                 "A #BASIC_ONLY line in the listing chooses BASIC only too.";
             tips.SetToolTip(cbOutput, outTip);
             tips.SetToolTip(lblOut, outTip);
-            foreach (Control c in new Control[] { lblOut, cbOutput, lblNum, cbNumbers, chkAutorun, chkBreak, chkLower, chkAsm, lbl, numMaxStr, lblRam, cbRam })
+            foreach (Control c in new Control[] { lblOut, cbOutput, lblNum, cbNumbers, chkAutorun, chkBreak, chkLower, chkLine0, chkAsm, lbl, numMaxStr, lblRam, cbRam })
             {
                 c.Margin = new Padding(4, 0, 12, 4);
                 opts.Controls.Add(c);
@@ -258,6 +260,7 @@ namespace ZX81Compiler
                     var m = NumberModes.Directive(l);
                     if (m != null) cbNumbers.SelectedIndex = (int)m.Value;
                     if (BasicOnly.IsDirective(l)) cbOutput.SelectedIndex = 1;   // #BASIC_ONLY
+                    if (Options.IsCodeLine0(l)) chkLine0.Checked = true;         // #CODE_LINE0
                 }
                 listingPath = program ? null : path;   // Save asks for a name for a listing made from a program
                 outputPath = null;
@@ -305,7 +308,7 @@ namespace ZX81Compiler
         void UpdateOutputControls()
         {
             bool compiled = cbOutput.SelectedIndex == 0;
-            foreach (Control c in new Control[] { cbNumbers, chkBreak, numMaxStr, chkAsm }) c.Enabled = compiled;
+            foreach (Control c in new Control[] { cbNumbers, chkBreak, numMaxStr, chkAsm, chkLine0 }) c.Enabled = compiled;
             status.Text = compiled ? "Output: machine code (compiled)." : "Output: BASIC only - the listing is saved as ordinary ZX81 BASIC, run by the ZX81 itself (not compiled).";
         }
 
@@ -321,7 +324,8 @@ namespace ZX81Compiler
                 MakeListing = chkAsm.Checked,
                 Ram = new[] { 1, 2, 16, 32, 64 }[cbRam.SelectedIndex],
                 Numbers = (NumberMode)cbNumbers.SelectedIndex,
-                BasicOnly = cbOutput.SelectedIndex == 1
+                BasicOnly = cbOutput.SelectedIndex == 1,
+                CodeLine0 = chkLine0.Checked
             };
         }
 
@@ -447,7 +451,7 @@ namespace ZX81Compiler
 @"# What it does
 The listing is a plain text file, one numbered ZX81 BASIC line per text line, for example:
     10 PRINT AT 0,0;""\00\00\2d\85\17\17\17\2b\2e\33\29""
-The compiler turns it into a .p file with the machine code in line 0 (a REM) and line 10 RAND USR 16514, which runs it. By default the program starts by itself after loading. It needs a ZX81 with 16K RAM, or a 32K or 64K RAM pack (see below).
+The compiler turns it into a .p file with the machine code in line 1 (a REM) and line 10 RAND USR 16514, which runs it. Tick Machine code in line 0 to put it in line 0 instead (see below). By default the program starts by itself after loading. It needs a ZX81 with 16K RAM, or a 32K or 64K RAM pack (see below).
 You can also open a program or tape (.p, .81, .p81, a ZX80 .o or .80, a .wav recording or a .tzx image). Its BASIC opens as a new listing: for a program made by this compiler, the BASIC rebuilt from its machine code; otherwise the BASIC as stored.
 
 # Labels instead of line numbers
@@ -512,6 +516,12 @@ With BASIC only:
 - The RAM box can also be 1K or 2K, for a ZX81 without a RAM pack. The screen is then saved collapsed, as the ZX81 itself does with so little memory. The size check warns if the program, the screen and its variables (at least the arrays with constant sizes) won't fit. Ordinary BASIC only uses the first 16K, so 32K and 64K give it no more room.
 - It runs at the ZX81's own BASIC speed, of course.
 The .P Toolkit can do the same with File > Import BASIC Listing, and then save the program as a tape (.wav or .tzx) to load into a real ZX81.
+
+# Machine code in line 1 or line 0
+The compiled machine code is kept in a REM line, starting at address 16514, and line 10 RAND USR 16514 runs it.
+Line 1 :: The default. An ordinary line: it can be listed, and edited or deleted on the ZX81 like any other. Don't edit it, though: the ZX81 would rewrite the line and damage the code.
+Line 0 :: Tick Machine code in line 0 (or use --line0, or a #CODE_LINE0 line in the listing). A ZX81 won't bring line 0 down to the edit line, so the code can't be damaged by mistake; but it can't be deleted on the ZX81 either, only with NEW. This was a common way of protecting machine code.
+The code is at 16514 either way, so the program runs exactly the same. The decompiler and the .P Toolkit say which line the code is in, and the decompiler puts a #CODE_LINE0 line in the BASIC it rebuilds when the code was in line 0, so it compiles the same way again.
 
 # Compile & Run
 Build > Compile & Run (Ctrl+F5, or --run on the command line) saves the .p file and starts an emulator with it. Set the emulator up with Options > Configure Emulator...: the program to run and its arguments, where {file} is replaced by the .p file. The settings are kept in ZX81Toolset.ini next to the programs (or in %APPDATA%\ZX81Toolset).

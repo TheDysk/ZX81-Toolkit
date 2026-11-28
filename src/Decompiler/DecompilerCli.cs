@@ -160,7 +160,8 @@ Output files (each defaults to the input's name with that extension):
   --basic file     for a program made by the ZX81 BASIC Compiler: the BASIC rebuilt from
                    its machine code. It starts with #FULL_FLOAT or #FLOAT_ISLANDS: how
                    the program was compiled to work out numbers, found from its code
-                   (full floating point or float islands), so it compiles the same way
+                   (full floating point or float islands), so it compiles the same way;
+                   and #CODE_LINE0 if the machine code was in line 0 (not line 1)
   --asm file       the machine code as a Z80 assembly listing (when there is any)
   --p file         also make a .p file from the text (not made unless asked)
   --p-from listing|basic   which text --p uses (default: basic if rebuilt, else listing)

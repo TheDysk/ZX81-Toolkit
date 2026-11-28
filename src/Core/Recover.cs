@@ -39,6 +39,7 @@ namespace ZX81Compiler
         public string Listing;       // the rebuilt BASIC
         public Options Options = new Options();   // compiler options detected
         public int BssStart, BssSize;             // where the compiled program keeps its variables at run time
+        public int CodeLine = -1;                 // the BASIC line the machine code is in (1, or 0 for --line0; -1 = not in a line)
         public readonly List<string> Notes = new List<string>();
     }
 
@@ -193,6 +194,10 @@ namespace ZX81Compiler
             // variables at 8000h and up: compiled for a 32K or 64K RAM pack
             res.Options.Ram = bss >= 0x8000 ? (bss + bssSize > 0xC000 ? 64 : 32) : 16;
             res.Options.Autorun = p.AutoRunLine != null;
+            // the line the machine code is in: 1 (the default), or 0 (--line0 / #CODE_LINE0)
+            var codeLine = p.Lines.FirstOrDefault(l => entry >= l.BodyAddr && entry < l.End);
+            res.CodeLine = codeLine != null ? codeLine.Number : -1;
+            res.Options.CodeLine0 = res.CodeLine == 0;
             // full floating point programs start with rt_ffull (5-byte numbers everywhere)
             full = rtAt.ContainsValue("rt_ffull");
             res.Options.Numbers = full ? NumberMode.FullFloat : NumberMode.FloatIslands;
@@ -1239,7 +1244,9 @@ namespace ZX81Compiler
             if (needEnd) sb.Append(endNum).Append(" REM end\r\n");
             // how numbers are worked out: a directive, so the listing compiles the same way
             // whatever the compiler is set to
-            res.Listing = NumberModes.Directives[(int)res.Options.Numbers] + "\r\n" + sb.ToString();
+            // and #CODE_LINE0 if the machine code was in line 0, so it goes there again
+            res.Listing = NumberModes.Directives[(int)res.Options.Numbers] + "\r\n" +
+                (res.Options.CodeLine0 ? Options.CodeLine0Directive + "\r\n" : "") + sb.ToString();
             res.Success = true;
             BasicWriter.LineOf = a => a;
         }
@@ -1277,7 +1284,7 @@ namespace ZX81Compiler
         // ------------------------------------------------------------------
         void Verify()
         {
-            var cr = Compiler.Compile(res.Listing, new Options { Autorun = res.Options.Autorun, BreakCheck = res.Options.BreakCheck, MaxString = res.Options.MaxString, Ram = res.Options.Ram, Numbers = res.Options.Numbers, MakeListing = false });
+            var cr = Compiler.Compile(res.Listing, new Options { Autorun = res.Options.Autorun, BreakCheck = res.Options.BreakCheck, MaxString = res.Options.MaxString, Ram = res.Options.Ram, Numbers = res.Options.Numbers, CodeLine0 = res.Options.CodeLine0, MakeListing = false });
             if (!cr.Success)
             {
                 res.Notes.Add("The rebuilt BASIC doesn't compile: " + string.Join("; ", cr.Diagnostics.Where(d => d.IsError).Select(d => d.ToString()).Take(3)));

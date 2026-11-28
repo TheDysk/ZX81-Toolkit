@@ -14,7 +14,8 @@
 //
 //     4009h  system variables (116 bytes: cursor, print position, pointers ...)
 //     407Dh  the BASIC program:
-//               line 0:  REM <our machine code>   - code starts at 4082h = 16514
+//               line 1:  REM <our machine code>   - code starts at 4082h = 16514
+//                        (line 0 with --line0 / #CODE_LINE0: it can't be edited then)
 //               line 10: RAND USR 16514           - runs it
 //            the display file (screen memory), fully expanded: 793 bytes
 //            the BASIC variables area: just the end marker 80h
@@ -54,6 +55,7 @@ namespace ZX81Compiler
         public bool StrictInt { get { return Numbers == NumberMode.IntegerOnly; } }
         public int MemoryEnd;             // first byte after the variables (0 if the layout wasn't reached)
         public bool BasicOnly;            // BASIC only output (BasicOnly.cs): CodeSize is the BASIC program's size
+        public int CodeLine = 1;          // the line the machine code is in: 1, or 0 with Options.CodeLine0
         public bool UsesCalc;             // uses the ROM calculator (extra room after E_LINE)
         /// <summary>Summary shown after a successful compile: several lines (sizes in bytes
         /// and K, where things go, how much memory is left), separated by newlines.</summary>
@@ -63,7 +65,7 @@ namespace ZX81Compiler
 
     public static class Compiler
     {
-        public const int CodeStart = 16514;   // first byte after "0 REM"
+        public const int CodeStart = 16514;   // first byte after "1 REM" (or "0 REM")
         const int ProgStart = 0x407D;           // start of the BASIC program in memory
         const int MemoryTop = 0x8000;           // 16K RAM pack: top of RAM; also the top of code and display for any pack
         const int HighVars = 0x8000;            // 32K / 64K packs: where the variables start
@@ -81,6 +83,8 @@ namespace ZX81Compiler
             // the listing goes into the .p file as ordinary ZX81 BASIC
             if (BasicOnly.Wanted(text)) opt.BasicOnly = true;
             if (opt.BasicOnly) return BasicOnly.Build(text, opt);
+            // #CODE_LINE0: the machine code goes in line 0 rather than line 1
+            foreach (string raw in text.Replace("\r", "").Split('\n')) if (Options.IsCodeLine0(raw)) opt.CodeLine0 = true;
             if (opt.Ram < 16)
             {
                 res.Diagnostics.Add(new Diagnostic { IsError = true, BasicLine = -1, Message = "a compiled program needs at least 16K of RAM (the machine code, " +
@@ -165,10 +169,11 @@ namespace ZX81Compiler
                 return res;
             }
 
-            res.PFile = BuildPFile(code, opt.Autorun);
+            res.PFile = BuildPFile(code, opt.Autorun, opt.CodeLine0);
+            res.CodeLine = opt.CodeLine0 ? 0 : 1;
             res.Success = true;
             res.ProgramLines = lines.Count;
-            res.Summary = string.Format("Compiled {0} BASIC lines for a ZX81 with {1}K RAM; numbers: {2}.", lines.Count, opt.Ram, NumberModes.Describe(opt.Numbers)) + "\n" +
+            res.Summary = string.Format("Compiled {0} BASIC lines for a ZX81 with {1}K RAM; numbers: {2}; machine code in line {3}.", lines.Count, opt.Ram, NumberModes.Describe(opt.Numbers), res.CodeLine) + "\n" +
                 SizeLines(res) + "\n" + ".p file: " + Size(res.PFile.Length) + ".";
             return res;
         }
@@ -299,7 +304,7 @@ namespace ZX81Compiler
 
         static int VarsAddress(int codeLength, bool usesCalc)
         {
-            int dfile = ProgStart + (4 + 1 + codeLength + 1) + Line10().Length;   // line 0 = header + REM + code + 76h
+            int dfile = ProgStart + (4 + 1 + codeLength + 1) + Line10().Length;   // code line = header + REM + code + 76h
             int varsArea = dfile + 793;   // display file: 76h + 24 x (32 + 76h)
             int eLine = varsArea + 1;     // VARS area is just the 80h end marker
             return eLine + 256 + (usesCalc ? CalcReserve : 0);  // leave room for the edit line and calculator stack
@@ -385,13 +390,15 @@ namespace ZX81Compiler
         }
 
         /// <summary>Build the complete .p file around the machine code.
-        /// autorun: the program starts by itself after LOAD.</summary>
-        public static byte[] BuildPFile(byte[] code, bool autorun)
+        /// autorun: the program starts by itself after LOAD.
+        /// line0: the code goes in line 0 (which a ZX81 won't let you edit) instead of line 1.</summary>
+        public static byte[] BuildPFile(byte[] code, bool autorun, bool line0 = false)
         {
             var prog = new List<byte>();
-            // line 0: REM <machine code>
+            // line 1 (or 0): REM <machine code>. Only the line number differs: the code
+            // starts at 16514 either way.
             int len0 = 1 + code.Length + 1;   // REM token + code + 76h
-            prog.AddRange(new byte[] { 0, 0, (byte)len0, (byte)(len0 >> 8), 0xEA });
+            prog.AddRange(new byte[] { 0, (byte)(line0 ? 0 : 1), (byte)len0, (byte)(len0 >> 8), 0xEA });
             prog.AddRange(code);
             prog.Add(0x76);
             int line10Addr = ProgStart + prog.Count;
