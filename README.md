@@ -1,4 +1,4 @@
-# ZX81 BASIC Toolset
+# ZX81 BASIC Toolkit
 
 Three Windows tools for **Sinclair ZX81** programs and `.p` files:
 
