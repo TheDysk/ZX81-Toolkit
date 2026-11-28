@@ -52,6 +52,6 @@ Each item says which program it is for and roughly how much work it is (**small*
 | 22 | **Code signing** | Sign the Windows programs so that Windows SmartScreen no longer warns that they come from an unknown publisher. | small (needs a certificate) |
 | 23 | **Installer** | An optional installer with Start menu shortcuts and file associations for `.p`, `.p81` and `.tzx` files. | small |
 
-## Already done in v0.9
+## Already done in v0.9.1
 
 For comparison, these are in the first release: full floating point, float islands and integer only number modes; labels instead of line numbers; renumbering; 16K, 32K and 64K RAM packs; BASIC only output for any ZX81 from 1K; the decompiler with control files; the .P Toolkit's editors; and reading and writing `.wav`, `.tzx`, `.p81` and ZX80 files. See the [README](README.md) for details.
