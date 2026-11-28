@@ -11,11 +11,11 @@ Three Windows tools for **Sinclair ZX81** programs and `.p` files:
 A compiled program looks like this on the ZX81:
 
 ```
-0 REM <compiled machine code>
+1 REM <compiled machine code>
 10 RAND USR 16514
 ```
 
-Load it in an emulator such as EightyOne, or on a real ZX81 with a 16K, 32K or 64K RAM pack. By default it starts by itself after loading.
+Load it in an emulator such as EightyOne, or on a real ZX81 with a 16K, 32K or 64K RAM pack. By default it starts by itself after loading. The machine code can go in line 0 instead, which a ZX81 won't let you edit (see [Machine code in line 1 or line 0](#machine-code-in-line-1-or-line-0)).
 
 ## Download and run
 
@@ -56,7 +56,7 @@ The environment variable `ZX81TOOLSET_INI` can point at another settings file.
   - **Full floating point** (the default): exactly as the ZX81, using the ROM's own calculator for all arithmetic. 7/2 is 3.5 and variables keep fractions.
   - **Float islands:** fast 16-bit whole numbers, with floating point only in the expressions that need it.
   - **Integer only:** whole numbers only. Anything that would need floating point is an error.
-- The machine code (line 0) needs nothing but the ZX81 ROM: keyboard, FAST/SLOW, the calculator, the printer and the tape routines.
+- The machine code (in line 1, or line 0 if you choose) needs nothing but the ZX81 ROM: keyboard, FAST/SLOW, the calculator, the printer and the tape routines.
 - **Compile & Run** (Ctrl+F5) saves the `.p` file and starts the emulator (see [Emulator set-up](#emulator-set-up)).
 - **Labels instead of line numbers:** write `@loop:` and `GOTO @loop`, and leave the numbers out (see [Labels](#labels-instead-of-line-numbers)). **Tools → Renumber Lines** and **Tools → Convert Labels to Line Numbers** tidy a listing up.
 - **Character palette** (**Tools → Character Palette**, F8, or the **Characters** button): every ZX81 character, block graphic and inverse character; click one to type its escape at the cursor.
@@ -86,7 +86,7 @@ In every program's Open dialog, the file type list starts with all the types tha
 Command line:
 
 ```
-zx81c listing.txt [output.p] [--float full|islands|int] [--labels] [--basic-only] [--no-autorun] [--no-break] [--lower-inverse] [--maxstr N] [--ram 1|2|16|32|64] [--asm listing.asm] [--run] [--emulator path]
+zx81c listing.txt [output.p] [--float full|islands|int] [--labels] [--basic-only] [--line0] [--no-autorun] [--no-break] [--lower-inverse] [--maxstr N] [--ram 1|2|16|32|64] [--asm listing.asm] [--run] [--emulator path]
 ```
 
 | Option | Meaning |
@@ -96,6 +96,7 @@ zx81c listing.txt [output.p] [--float full|islands|int] [--labels] [--basic-only
 | `--float int` | Integer only: floating point is a compile error. `--strict-int` means the same. |
 | `--labels` | Lines may leave out their numbers, and `@name:` labels them (see [Labels](#labels-instead-of-line-numbers)). Also switched on by a `#LABELS` line or any `@name:` in the listing. |
 | `--basic-only` | Don't compile: write the listing as ordinary ZX81 BASIC (see [BASIC only](#basic-only-output-not-compiled)). Also chosen by a `#BASIC_ONLY` line in the listing. In the GUI this is the **Output** box. |
+| `--line0` | Put the machine code in line 0 instead of line 1 (see [Machine code in line 1 or line 0](#machine-code-in-line-1-or-line-0)). Also chosen by a `#CODE_LINE0` line in the listing. In the GUI this is the **Machine code in line 0** box. |
 | `--no-autorun` | Don't start automatically after LOAD (type `RUN`) |
 | `--no-break` | Don't stop the program when SPACE (BREAK) is pressed. Use this for games that use SPACE. |
 | `--lower-inverse` | Lower-case letters inside strings become inverse video |
@@ -225,6 +226,19 @@ ERROR  Line 40: the number 2.5 is not a whole number, but the numbers are set to
 - A maths error such as `SQR -1` or `LN 0` stops the program with the ZX81 report code (`A/10`: the program runs from line 10).
 - `VAL` works out any expression in its string, e.g. `VAL "2*3.5"` is 7. It can't see the program's variables, because those are kept outside BASIC.
 
+### Machine code in line 1 or line 0
+
+The compiled machine code is kept in a `REM` line, starting at address 16514, and line 10 `RAND USR 16514` runs it.
+
+| | Line 1 (the default) | Line 0 (`--line0`, `#CODE_LINE0`, or tick **Machine code in line 0**) |
+|---|---|---|
+| On the ZX81 | An ordinary line: it can be listed, edited and deleted like any other | Can't be brought down to the edit line, so the code can't be damaged by mistake; it can't be deleted either, except with `NEW` |
+| The program | Runs the same | Runs the same |
+
+Editing line 1 on the ZX81 would rewrite it and damage the code, so leave it alone. Line 0 was a common way of protecting machine code. The code is at 16514 either way, so the two `.p` files differ only in that line number.
+
+The decompiler and the .P Toolkit say which line the code is in. When it was line 0, the decompiler puts a `#CODE_LINE0` line at the top of the BASIC it rebuilds, so that it compiles back into line 0.
+
 ### BASIC only output (not compiled)
 
 Sometimes you just want to get a listing written on the PC into a ZX81 or an emulator as ordinary BASIC, without compiling it. Choose **BASIC only (not compiled)** in the **Output** box, use `zx81c --basic-only`, or put a line `#BASIC_ONLY` in the listing. The listing then goes into the `.p` file exactly as if it had been typed in on a ZX81, and the ZX81's own BASIC runs it. It can be `LIST`ed, edited and `SAVE`d on the ZX81 like any other program.
@@ -277,9 +291,9 @@ The decompiler takes any `.p` file and turns it back into text you can read, edi
 
 - **BASIC listing:** every line is written out with the same escapes the compiler uses (`\hh`, `\'.`, `%A`, see above), and checked byte by byte. Lines that can't be written as normal text, such as machine code hidden in a `REM`, are written entirely as `\hh` escapes, so the listing turns back into an identical program. In this listing `\hh` may appear anywhere in a line, not only inside strings. Lines starting with `#` are comments (the decompiler puts its notes and the saved variables there).
 - The listing is ZX81 BASIC, so it runs as normal interpreted BASIC once turned back into a `.p`. It can also be fed to the compiler, which accepts every ZX81 keyword, but programs that rely on variables holding fractions will behave differently when compiled (see above).
-- **Machine code:** it finds machine code wherever it is: in line 0, in any `REM` line, split across several lines, or elsewhere in RAM (for example in the variables area or past the end of the program). It starts from every `USR` call it can work out, including `USR 16514`, `USR VAL "16514"`, `USR (PEEK 16396+256*PEEK 16397)` and variables saved with the program, then follows jumps and calls. The result is an `.asm` listing with labels, ROM and system-variable names, and `DB` lines for data. The bytes after `RST 28h` (the ROM calculator) are named, e.g. `DB 1Ch,34h ; calculator: sin, end-calc`, and so are the report codes after `RST 08h`. The listing reassembles to the same bytes.
+- **Machine code:** it finds machine code wherever it is: in line 0 or 1, in any `REM` line, split across several lines, or elsewhere in RAM (for example in the variables area or past the end of the program). It starts from every `USR` call it can work out, including `USR 16514`, `USR VAL "16514"`, `USR (PEEK 16396+256*PEEK 16397)` and variables saved with the program, then follows jumps and calls. The result is an `.asm` listing with labels, ROM and system-variable names, and `DB` lines for data. The bytes after `RST 28h` (the ROM calculator) are named, e.g. `DB 1Ch,34h ; calculator: sin, end-calc`, and so are the report codes after `RST 08h`. The listing reassembles to the same bytes.
 - **RAM packs:** the report says how much RAM a file needs: 1K, 2K, 4K, 16K, 32K or 64K. For programs made by the compiler, it says which RAM they were compiled for and where their variables go. It warns about things a real ZX81 can't do: a display file above 32K, machine code above 32K (it needs an M1NOT modification), or a file that goes past 32K (RAMTOP must be raised before loading it). Large `.p` files, such as BASIC programs with big saved arrays, work like any other, up to the full 64K.
-- **Programs made by the compiler:** these are recognised, and the original BASIC is rebuilt from the machine code (with the original line numbers when the program used computed GOTO/GOSUB). Everything the compiler produces is understood, in all three number modes, including floating point, `LPRINT`, `COPY`, `SAVE`, `LOAD` and `NEW`. The decompiler sees from the code whether the program was compiled with full floating point or float islands (integer only makes the same code as float islands), says so in the report, and starts the rebuilt BASIC with `#FULL_FLOAT` or `#FLOAT_ISLANDS` so it compiles the same way. The rebuilt BASIC is recompiled and compared with the file, and the report says whether the result is identical.
+- **Programs made by the compiler:** these are recognised, and the original BASIC is rebuilt from the machine code (with the original line numbers when the program used computed GOTO/GOSUB). Everything the compiler produces is understood, with the machine code in line 1 or line 0 (a `#CODE_LINE0` line in the rebuilt BASIC keeps it in line 0), in all three number modes, including floating point, `LPRINT`, `COPY`, `SAVE`, `LOAD` and `NEW`. The decompiler sees from the code whether the program was compiled with full floating point or float islands (integer only makes the same code as float islands), says so in the report, and starts the rebuilt BASIC with `#FULL_FLOAT` or `#FLOAT_ISLANDS` so it compiles the same way. The rebuilt BASIC is recompiled and compared with the file, and the report says whether the result is identical.
 - **New `.p` file:** made from the listing, or from the rebuilt BASIC. The original screen and saved variables can be kept.
 
 ### Using the decompiler

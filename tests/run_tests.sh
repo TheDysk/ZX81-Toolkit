@@ -52,6 +52,23 @@ echo "zx81c --basic-only = the listing tokenised directly: $n of 16 identical${b
 # t11 (arrays for a 32K pack) is too big for ordinary BASIC, which only uses 16K
 code=0; mono build/zx81c.exe --basic-only tests/t11.bas /tmp/zx81bo_t11.p > /tmp/zx81bo.out || code=$?
 [ $code = 1 ] && grep -q "doesn't fit a ZX81 with 16K" /tmp/zx81bo.out && echo "t11 refused as too big for BASIC: ok" || echo "t11 too big: FAIL"
+echo "-- machine code in line 1 (the default) or line 0 (--line0, #CODE_LINE0)"
+mono build/zx81c.exe --float islands tests/t2.bas /tmp/zx81l1.p > /dev/null
+mono build/zx81c.exe --float islands --line0 tests/t2.bas /tmp/zx81l0.p > /dev/null
+printf '#CODE_LINE0\n' | cat - tests/t2.bas > /tmp/zx81l0d.bas; mono build/zx81c.exe --float islands /tmp/zx81l0d.bas /tmp/zx81l0d.p > /dev/null
+python3 -c "
+import sys
+a=open('/tmp/zx81l1.p','rb').read(); b=open('/tmp/zx81l0.p','rb').read(); c=open('/tmp/zx81l0d.p','rb').read()
+n=0x407D-0x4009
+diff=[i for i in range(len(a)) if a[i]!=b[i]]
+print('default: code in line', a[n]<<8|a[n+1], '; --line0: line', b[n]<<8|b[n+1], '; only the line number differs:', 'ok' if len(a)==len(b) and diff==[n+1] else 'FAIL')
+print('#CODE_LINE0 = --line0:', 'ok' if b==c else 'DIFFERENT')"
+for v in l1 l0; do
+  mono build/zx81dc.exe /tmp/zx81$v.p --txt /tmp/zx81$v.txt --basic /tmp/zx81$v.bas > /dev/null
+  mono build/zx81c.exe /tmp/zx81$v.bas /tmp/zx81${v}r.p > /dev/null
+  d=$(grep -c "^#CODE_LINE0" /tmp/zx81$v.bas || true)
+  cmp -s /tmp/zx81$v.p /tmp/zx81${v}r.p && echo "$v: decompiled ($d #CODE_LINE0 line) and recompiled: identical" || echo "$v: recompiled: DIFFERENT"
+done
 echo "-- --run starts the emulator set up in the INI file (a stand-in script here)"
 printf '#!/bin/sh\necho "$@" > /tmp/zx81emu.out\n' > /tmp/zx81emu.sh; chmod +x /tmp/zx81emu.sh; rm -f /tmp/zx81emu.out
 printf '[Emulator]\nPath=/tmp/zx81emu.sh\nArguments=-q "{file}"\n' > /tmp/zx81test.ini
@@ -68,6 +85,7 @@ if [ -n "$ROM" ]; then
     echo "$f: $(python3 tests/run81.py tests/$f.p --frames 3000 --expect tests/expected/$f.txt | tail -1)"
   done
   echo "t9: $(python3 tests/run81.py tests/t9.p --frames 50 | grep event)"
+  echo "t2 with the code in line 0: $(python3 tests/run81.py /tmp/zx81l0.p --frames 3000 --expect tests/expected/t2.txt | tail -1)"
   echo "-- 32K / 64K RAM packs (the emulator has 64K of RAM; --hw16/--hw32 pretend it hasn't)"
   for f in t11 t12; do
     echo "$f: $(python3 tests/run81.py tests/$f.p --frames 3000 --expect tests/expected/$f.txt | tail -1)"

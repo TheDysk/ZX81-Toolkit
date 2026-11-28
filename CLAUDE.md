@@ -2,7 +2,7 @@
 
 Guidance for working on this repository: a toolset for Sinclair ZX81 `.p` files.
 
-- **Compiler** (`zx81c.exe`, `ZX81BasicCompiler.exe`): ZX81 BASIC text listing → Z80 machine code inside a `.p` file (`0 REM <code>`, `10 RAND USR 16514`).
+- **Compiler** (`zx81c.exe`, `ZX81BasicCompiler.exe`): ZX81 BASIC text listing → Z80 machine code inside a `.p` file (`1 REM <code>`, or `0 REM <code>` with `--line0` / `#CODE_LINE0`; then `10 RAND USR 16514`).
 - **Decompiler** (`zx81dc.exe`, `ZX81Decompiler.exe`): `.p` → exact BASIC text listing, `.asm` of any machine code, a new `.p`; for programs made by our compiler, the original BASIC rebuilt from the machine code.
 - **.P Toolkit** (`ZX81PToolkit.exe`): inspector/hex editor/exporter for `.p` files.
 
@@ -78,7 +78,8 @@ Each exe has its own `Main`, selected with `-main:` in `build.sh`/`build.bat`. I
 | `CodeGen.cs` | AST to Z80 assembly *text* through `Z80Asm`. It holds the variable tables, string temp buffers, literal pool and the line table. |
 | `Runtime.cs` | The runtime library as named assembly chunks with dependencies. Only the chunks that are used get emitted. |
 | `Z80Asm.cs` | Two-pass assembler for the Z80 subset we use: labels, `EQU`, `DB/DW/DS`, expressions with `+ - * /`, `$`, hex as `0FFh`/`$FF`/`0xFF`. |
-| `Compiler.cs` | Orchestration, memory layout and `.p` file writer (system variables, line 0 / line 10, expanded display file). |
+| `Compiler.cs` | Orchestration, memory layout and `.p` file writer (system variables, the code line (1, or 0 with `Options.CodeLine0`) and line 10, expanded display file). |
+| (code line) | `Options.CodeLine0` (`--line0`, `#CODE_LINE0`, the GUI's Machine code in line 0 box) puts the code in line 0 instead of line 1; only the line number byte differs. `Recover` sets `RecoverResult.CodeLine` / `Options.CodeLine0` from the line holding the entry point and starts the rebuilt BASIC with `#CODE_LINE0` when it was 0; `Verify` compiles with it. The Toolkit's Overview names the line. Tested in run_tests.sh (one byte differs; the directive = the option; both decompile and recompile identically; line 0 runs). |
 | `BasicOnly.cs` | BASIC only output: a listing -> a `.p` file of ordinary (interpreted) ZX81 BASIC, not compiled. `Compiler.Compile` hands over to `BasicOnly.Build` when `Options.BasicOnly` (`--basic-only`, the GUI's Output box) or a `#BASIC_ONLY` line. Labels are numbered, lines are checked with `Compiler.ParseProgram` with `Parser.Interpreted` (the compiler's own limits - constant DIM sizes, at most 2 dimensions - off), then tokenised with `Basic81.TokenizeBody`; `LET` is put before a bare assignment and `GOTO` after `THEN` + number (token level, skipping strings, hidden numbers and REM text); built with `Basic81.BuildP`, and for `Ram` 1 or 2 the display is collapsed. Memory is checked (`EstimateVariables`: constant DIMs, FOR variables, other names). The Toolkit's import uses the same code. Tested by `tests/cs/BasicOnlyTest.cs` and `tests/b1.bas` (16K and 1K, run by the ROM's BASIC). |
 | `Labels.cs` | `@label:` listings and renumbering. `Labels.Number(text, keepLayout, diags)` turns labels and unnumbered lines into an ordinary numbered listing; `Compiler.Compile` calls it (with keepLayout, so every text line stays put and messages point at the right editor line) when `Options.Labels` (`--labels`), a `#LABELS` line or any `@name:` is present. `@name` references are replaced outside strings. `Labels.Renumber` remaps GOTO/GO SUB/THEN/RUN/LIST/LLIST + constant (a missing line maps to the next one, as the ZX81 would go there) and warns about calculated targets. Tested by `tests/cs/LabelTest.cs`. |
 | `Charset.cs` | ASCII/Unicode to ZX81 codes, block graphics, token table. |
@@ -91,7 +92,8 @@ Each exe has its own `Main`, selected with `-main:` in `build.sh`/`build.bat`. I
 
 ```
 4009  system variables (written by Compiler.BuildPFile)
-407D  line 0: 00 00 len EA <code...> 76      code starts at 4082h = 16514
+407D  line 1: 00 01 len EA <code...> 76      code starts at 4082h = 16514
+            (line 0 with Options.CodeLine0 / --line0 / #CODE_LINE0: 00 00 ...; nothing else changes)
       line 10: RAND USR 16514
       D_FILE: fully expanded 793-byte display (24 x (32 + 76h) + leading 76h)
       VARS: 80h ; E_LINE = VARS+1   (the file ends here)
