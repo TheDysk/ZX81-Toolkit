@@ -1,4 +1,4 @@
-# ZX81 BASIC Toolkit
+# ZX81 BASIC Toolset
 
 Three Windows tools for **Sinclair ZX81** programs and `.p` files:
 
@@ -178,6 +178,29 @@ ZX81 BASIC does all its arithmetic in 5-byte floating point. That is accurate, b
 | **Integer only** | **Numbers: Integer only**, `--float int` (or `--strict-int`), or `#STRICT_INT` | Whole numbers only. Anything that would need floating point is a compile error. |
 
 A directive line in the listing overrides the box or the option, and opening a listing that has one sets the box to match. The decompiler writes the right directive at the top of the BASIC it rebuilds, so it compiles the same way again. The examples start with `#FLOAT_ISLANDS`, because they were written to be fast.
+
+#### What "float islands" means, in plain words
+
+The ZX81 keeps every number as a 5-byte floating-point number, so it can hold fractions like 3.75. All its sums go through the ROM's calculator, which is accurate but slow.
+
+With **float islands**, the compiled program keeps numbers as plain **whole numbers** from −32768 to 32767. The Z80 can add, subtract, multiply, divide and compare those directly, which is many times faster. Only where an expression really needs fractions (because it uses `SIN`, `SQR`, `PI` and so on, or a number like `0.5`) does the program switch to the ROM's floating point for that one expression, then come back to whole numbers. Those small patches of floating point, in a sea of fast whole-number code, are the "islands".
+
+What that means in practice:
+
+| Statement | Full floating point (like the ZX81) | Float islands |
+|---|---|---|
+| `PRINT 7/2` | 3.5 | 3 (whole-number division drops the fraction) |
+| `PRINT 7/2.0` | 3.5 | 3.5 (the `2.0` makes it a floating-point island) |
+| `PRINT SQR 2` | 1.4142136 | 1.4142136 (an island) |
+| `LET A=2.5` then `PRINT A` | 2.5 | 3 (variables hold whole numbers, so it is rounded) |
+| `LET X=7/2.0` then `PRINT X` | 3.5 | 4 (worked out as 3.5, then rounded to store it) |
+| `LET Z=32767` then `LET Z=Z+1` | 32768 | −32768 (past the largest whole number, it wraps round) |
+
+**Which should I choose?**
+
+- **Full floating point**, the default, works for every program: it gives the same results as the ZX81. Choose it when you aren't sure, or when variables need to hold fractions.
+- **Float islands** suits games and other programs that only use whole numbers (positions, scores, counters) but still want the odd `SIN`, `COS` or `RND`. It is the fastest choice that still allows them.
+- **Integer only** is float islands with the islands forbidden. The compiler reports anything that would need floating point, so nothing slow can creep in.
 
 #### Full floating point
 
