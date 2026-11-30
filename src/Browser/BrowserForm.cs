@@ -34,7 +34,7 @@ using System.Reflection;
 // version in step with Versions.cs.
 [assembly: AssemblyTitle(".P Toolkit")]
 [assembly: AssemblyDescription("Inspects, edits and exports ZX81 .p files")]
-[assembly: AssemblyProduct("ZX81 BASIC Toolset")]
+[assembly: AssemblyProduct("ZX81 BASIC Toolkit")]
 [assembly: AssemblyCopyright("Copyright (c) Simon Round 2026")]
 [assembly: AssemblyVersion("0.9.1.0")]
 [assembly: AssemblyFileVersion("0.9.1.0")]
@@ -60,7 +60,7 @@ namespace ZX81Compiler
         PFile p;                 // parsed file (rebuilt after byte edits)
         string path;             // where it came from
         CodeAnalysis ca;         // machine code found in it
-        RecoverResult rec;       // compiled-by-the-toolset details (if any)
+        RecoverResult rec;       // compiled-by-the-toolkit details (if any)
         bool edited;             // bytes changed in the hex editor
         bool converted;          // opened from a tape, .p81 or ZX80 file (not saved as .p yet)
         string tapeName;         // the program's name on the tape it was opened from (else null)
@@ -334,6 +334,6 @@ The settings are used for every .wav opened until the Toolkit is closed, and you
 Plays the program as tape sound through the computer's sound output. Connect it to the ZX81's EAR socket, type LOAD """" on the ZX81 and press NEWLINE, then click Play. The progress bar shows how far it has got, and Stop ends it. Turn the volume well up; if the ZX81 doesn't load the program, try a little louder or quieter.
 
 # Run in Emulator
-File > Run in Emulator (Ctrl+F5, or the toolbar button) starts the emulator set up in Options > Configure Emulator, such as EightyOne. Give the emulator's program and its arguments; {file} is replaced by the .p file. An unchanged .p file is run from where it is; an edited program, or one opened from a tape, is run from a temporary copy. The settings are kept in ZX81Toolset.ini next to the programs (or in %APPDATA%\ZX81Toolset), shared with the compiler.";
+File > Run in Emulator (Ctrl+F5, or the toolbar button) starts the emulator set up in Options > Configure Emulator, such as EightyOne. Give the emulator's program and its arguments; {file} is replaced by the .p file. An unchanged .p file is run from where it is; an edited program, or one opened from a tape, is run from a temporary copy. The settings are kept in ZX81Toolkit.ini next to the programs (or in %APPDATA%\ZX81Toolkit), shared with the compiler.";
     }
 }

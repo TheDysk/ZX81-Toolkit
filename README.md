@@ -1,4 +1,4 @@
-# ZX81 BASIC Toolset
+# ZX81 BASIC Toolkit
 
 Three Windows tools for **Sinclair ZX81** programs and `.p` files:
 
@@ -33,7 +33,7 @@ All three GUIs accept files dragged onto their windows.
 
 ### Emulator set-up
 
-The compiler (**Compile & Run**, Ctrl+F5, or `zx81c --run`) and the .P Toolkit (**Run in Emulator**, Ctrl+F5) can start an emulator such as EightyOne with the program. Choose it once with **Options → Configure Emulator...** in either program: the emulator's `.exe` and its arguments, where `{file}` stands for the `.p` file (the default is `"{file}"`). The settings are saved in `ZX81Toolset.ini` next to the programs, or in `%APPDATA%\ZX81Toolset\ZX81Toolset.ini` if that folder can't be written to:
+The compiler (**Compile & Run**, Ctrl+F5, or `zx81c --run`) and the .P Toolkit (**Run in Emulator**, Ctrl+F5) can start an emulator such as EightyOne with the program. Choose it once with **Options → Configure Emulator...** in either program: the emulator's `.exe` and its arguments, where `{file}` stands for the `.p` file (the default is `"{file}"`). The settings are saved in `ZX81Toolkit.ini` next to the programs, or in `%APPDATA%\ZX81Toolkit\ZX81Toolkit.ini` if that folder can't be written to:
 
 ```ini
 [Emulator]
@@ -41,7 +41,7 @@ Path=C:\Emulators\EightyOne\EightyOne.exe
 Arguments="{file}"
 ```
 
-The environment variable `ZX81TOOLSET_INI` can point at another settings file.
+The environment variable `ZX81TOOLKIT_INI` can point at another settings file. (Earlier versions called the file `ZX81Toolset.ini` and the variable `ZX81TOOLSET_INI`; an old file is still read until the settings are saved again under the new name.)
 
 ## The compiler
 
@@ -103,7 +103,7 @@ zx81c listing.txt [output.p] [--float full|islands|int] [--labels] [--basic-only
 | `--maxstr N` | Capacity of ordinary string variables, 1–255 (default 255). Lower it if memory runs out. |
 | `--ram 16\|32\|64` | The RAM pack the program is for (default 16). See [RAM packs](#ram-packs-16k-32k-and-64k). In the GUI this is the **RAM** box. With `--basic-only` it can also be `1` or `2`, for a ZX81 without a RAM pack. |
 | `--asm file` | Also write the generated assembly listing |
-| `--run` | After a successful compile, start the emulator set up in `ZX81Toolset.ini` with the `.p` file. Exit code 3 if it can't be started. |
+| `--run` | After a successful compile, start the emulator set up in `ZX81Toolkit.ini` with the `.p` file. Exit code 3 if it can't be started. |
 | `--emulator path` | Start this emulator instead (implies `--run`; not saved) |
 | `--?` | List the options with a line about each (also `-?`, `/?`, `-h`, `--help`) |
 

@@ -524,7 +524,7 @@ Line 0 :: Tick Machine code in line 0 (or use --line0, or a #CODE_LINE0 line in 
 The code is at 16514 either way, so the program runs exactly the same. The decompiler and the .P Toolkit say which line the code is in, and the decompiler puts a #CODE_LINE0 line in the BASIC it rebuilds when the code was in line 0, so it compiles the same way again.
 
 # Compile & Run
-Build > Compile & Run (Ctrl+F5, or --run on the command line) saves the .p file and starts an emulator with it. Set the emulator up with Options > Configure Emulator...: the program to run and its arguments, where {file} is replaced by the .p file. The settings are kept in ZX81Toolset.ini next to the programs (or in %APPDATA%\ZX81Toolset).
+Build > Compile & Run (Ctrl+F5, or --run on the command line) saves the .p file and starts an emulator with it. Set the emulator up with Options > Configure Emulator...: the program to run and its arguments, where {file} is replaced by the .p file. The settings are kept in ZX81Toolkit.ini next to the programs (or in %APPDATA%\ZX81Toolkit).
 
 # Sizes
 When a listing is opened, a trial compile shows the expected size of the machine code and variables, and whether it fits the ZX81's RAM (and if not, whether a 32K or 64K RAM pack would). After compiling, the sizes are shown in bytes and K.

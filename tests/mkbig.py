@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Make large test .p files for 32K / 64K RAM packs (BASIC programs, not compiled ones).
 usage: mkbig.py base.p out.p ARRAY_ELEMENTS [--code ADDR] [--bigrem N]
-base.p is a small BASIC .p (made with the toolset from a listing). This adds a saved
+base.p is a small BASIC .p (made with the toolkit from a listing). This adds a saved
 numeric array A(n) to its variables (5 bytes per element), so the file grows past 16K.
 --code ADDR puts a tiny machine code routine (LD BC,42 / RET) at ADDR inside the array.
 --bigrem N adds N bytes to the first line (a REM), pushing the display file up."""

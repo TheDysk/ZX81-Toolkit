@@ -1,5 +1,5 @@
 @echo off
-rem Builds the five programs of the ZX81 toolset with the C# compiler that ships with
+rem Builds the five programs of the ZX81 BASIC Toolkit with the C# compiler that ships with
 rem .NET Framework 4 (no Visual Studio needed).
 setlocal
 set CSC=%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe

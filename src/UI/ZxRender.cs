@@ -1,7 +1,7 @@
 // =====================================================================================
 //  ZxRender.cs - drawing the ZX81 screen and 8x8 graphics as pictures
 // -------------------------------------------------------------------------------------
-//  The ZX81's character shapes live in its ROM, which isn't part of this toolset, so
+//  The ZX81's character shapes live in its ROM, which isn't part of this toolkit, so
 //  letters, digits and symbols are drawn with a Windows font. Block graphics and the
 //  grey (chequered) characters are drawn exactly, quarter by quarter.
 //  Inverse characters (code + 80h) are drawn white on black.

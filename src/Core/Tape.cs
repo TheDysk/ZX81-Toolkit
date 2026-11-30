@@ -121,7 +121,7 @@ namespace ZX81Compiler
             var w = new BinaryWriter(ms);
             w.Write(Encoding.ASCII.GetBytes("ZXTape!")); w.Write((byte)0x1A); w.Write((byte)1); w.Write((byte)20);
             // text description block (30h)
-            string desc = "ZX81 program: " + (name ?? "") + " (made by the ZX81 toolset)";
+            string desc = "ZX81 program: " + (name ?? "") + " (made by the ZX81 BASIC Toolkit)";
             if (desc.Length > 255) desc = desc.Substring(0, 255);
             w.Write((byte)0x30); w.Write((byte)desc.Length); w.Write(Encoding.ASCII.GetBytes(desc));
             w.Write((byte)0x20); w.Write((ushort)1000);  // one second of silence first

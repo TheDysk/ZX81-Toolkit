@@ -1,7 +1,7 @@
 // =====================================================================================
 //  ToolConfig.cs - settings shared by the tools (the emulator to run programs in)
 // -------------------------------------------------------------------------------------
-//  Stored as a small INI file, ZX81Toolset.ini, next to the .exe files, e.g.
+//  Stored as a small INI file, ZX81Toolkit.ini, next to the .exe files, e.g.
 //
 //      [Emulator]
 //      Path=C:\EightyOne\EightyOne.exe
@@ -9,8 +9,12 @@
 //
 //  {file} is replaced by the full path of the .p file to run. If the folder of the .exe
 //  files can't be written to (e.g. under Program Files), the settings go to
-//  %APPDATA%\ZX81Toolset\ZX81Toolset.ini instead. The ZX81TOOLSET_INI environment
+//  %APPDATA%\ZX81Toolkit\ZX81Toolkit.ini instead. The ZX81TOOLKIT_INI environment
 //  variable, if set, names the file to use (the tests use this).
+//
+//  In earlier versions the file was ZX81Toolset.ini (in %APPDATA%\ZX81Toolset), with the
+//  ZX81TOOLSET_INI variable. Those are still read if there is no new file, so the
+//  emulator set up with an older version is kept; saving writes the new name.
 // =====================================================================================
 using System;
 using System.Collections.Generic;
@@ -27,13 +31,23 @@ namespace ZX81Compiler
         /// <summary>Its command line; {file} becomes the .p file's path.</summary>
         public string EmulatorArgs = DefaultArgs;
         public const string DefaultArgs = "\"{file}\"";
-        public const string FileName = "ZX81Toolset.ini";
+        public const string FileName = "ZX81Toolkit.ini";
+        const string OldFileName = "ZX81Toolset.ini", OldFolder = "ZX81Toolset";   // earlier versions
+        const string EnvVar = "ZX81TOOLKIT_INI", OldEnvVar = "ZX81TOOLSET_INI";
 
-        /// <summary>Where the settings are read from / written to.</summary>
+        /// <summary>The file named by ZX81TOOLKIT_INI (or the older ZX81TOOLSET_INI), if set.</summary>
+        static string EnvPath()
+        {
+            string env = Environment.GetEnvironmentVariable(EnvVar);
+            if (string.IsNullOrEmpty(env)) env = Environment.GetEnvironmentVariable(OldEnvVar);
+            return string.IsNullOrEmpty(env) ? null : env;
+        }
+
+        /// <summary>Where the settings are written to (and read from, once they exist).</summary>
         public static string ConfigPath()
         {
-            string env = Environment.GetEnvironmentVariable("ZX81TOOLSET_INI");
-            if (!string.IsNullOrEmpty(env)) return env;
+            string env = EnvPath();
+            if (env != null) return env;
             string local = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, FileName);
             if (File.Exists(local)) return local;
             string roaming = AppDataPath();
@@ -41,9 +55,23 @@ namespace ZX81Compiler
             return local;
         }
 
+        /// <summary>Where the settings are read from: as ConfigPath, but if there is no
+        /// ZX81Toolkit.ini yet, an older ZX81Toolset.ini next to the programs or in
+        /// %APPDATA%\ZX81Toolset.</summary>
+        static string ReadPath()
+        {
+            string path = ConfigPath();
+            if (File.Exists(path) || EnvPath() != null) return path;
+            string oldLocal = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, OldFileName);
+            if (File.Exists(oldLocal)) return oldLocal;
+            string oldRoaming = Path.Combine(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), OldFolder), OldFileName);
+            if (File.Exists(oldRoaming)) return oldRoaming;
+            return path;
+        }
+
         static string AppDataPath()
         {
-            return Path.Combine(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ZX81Toolset"), FileName);
+            return Path.Combine(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ZX81Toolkit"), FileName);
         }
 
         /// <summary>Read the settings (defaults if there is no file or it can't be read).</summary>
@@ -52,7 +80,7 @@ namespace ZX81Compiler
             var c = new ToolConfig();
             try
             {
-                string path = ConfigPath();
+                string path = ReadPath();
                 if (!File.Exists(path)) return c;
                 string section = "";
                 foreach (string raw in File.ReadAllLines(path))
@@ -76,7 +104,7 @@ namespace ZX81Compiler
         public string Save()
         {
             var sb = new StringBuilder();
-            sb.AppendLine("; Settings for the ZX81 BASIC Toolset");
+            sb.AppendLine("; Settings for the ZX81 BASIC Toolkit");
             sb.AppendLine("[Emulator]");
             sb.AppendLine("; the emulator to run .p files in (e.g. EightyOne.exe)");
             sb.AppendLine("Path=" + EmulatorPath);
@@ -87,7 +115,7 @@ namespace ZX81Compiler
             catch (Exception e)
             {
                 if (!(e is UnauthorizedAccessException) && !(e is IOException)) throw;
-                if (Environment.GetEnvironmentVariable("ZX81TOOLSET_INI") != null) throw;
+                if (EnvPath() != null) throw;
                 // the program folder isn't writable: use the user's application data folder
                 string alt = AppDataPath();
                 Directory.CreateDirectory(Path.GetDirectoryName(alt));
@@ -128,7 +156,7 @@ namespace ZX81Compiler
         /// isn't saved, or was opened from another format). Returns the path.</summary>
         public static string TempP(byte[] p, string name)
         {
-            string dir = Path.Combine(Path.GetTempPath(), "ZX81Toolset");
+            string dir = Path.Combine(Path.GetTempPath(), "ZX81Toolkit");
             Directory.CreateDirectory(dir);
             var safe = new StringBuilder();
             foreach (char ch in name ?? "program") safe.Append(char.IsLetterOrDigit(ch) ? ch : '_');

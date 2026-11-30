@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Decode a .wav and a .tzx made by the toolset and check they hold name + .p bytes.
+# Decode a .wav and a .tzx made by the toolkit and check they hold name + .p bytes.
 # usage: tapecheck.py file.p file.wav file.tzx NAME
 import struct, wave, sys
 pf = open(sys.argv[1],'rb').read()

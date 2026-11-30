@@ -1,5 +1,5 @@
 // =====================================================================================
-//  Recover.cs - rebuilding the BASIC of a program made by this toolset's compiler
+//  Recover.cs - rebuilding the BASIC of a program made by this toolkit's compiler
 // -------------------------------------------------------------------------------------
 //  General machine code can't be turned back into BASIC, but code made by our own
 //  compiler can: the code generator (CodeGen.cs) always produces the same instruction

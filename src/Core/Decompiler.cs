@@ -8,7 +8,7 @@
 //                    kept as \hh escapes, so turning the text back into a .p (Tokenize)
 //                    gives identical bytes. Starts with # comment lines describing the
 //                    file (auto-run line, machine code found, saved variables).
-//   * Basic        - for programs made by this toolset's compiler: the original BASIC
+//   * Basic        - for programs made by this toolkit's compiler: the original BASIC
 //                    rebuilt from the machine code (Recover.cs). Null otherwise.
 //   * Asm          - the machine code as an assembly listing (CodeFinder.ToAsm).
 //   * MakeP(text)  - a .p file from (possibly edited) listing text, keeping the original

@@ -1,5 +1,5 @@
 // =====================================================================================
-//  Versions.cs - the version number of each program in the toolset
+//  Versions.cs - the version number of each program in the toolkit
 // -------------------------------------------------------------------------------------
 //  Each tool has its own version, shown in its About box (GUI) and by --version
 //  (command line), and stored in the .exe file (right-click > Properties > Details on

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Rebuild everything and test the toolset.
+# Rebuild everything and test the toolkit.
 #   1. compiler: compile the test listings, cross-check the assembler, run them on a
 #      Z80 emulator; programs with known results are compared with tests/expected.
 #      t1-t12 test float islands (fast whole numbers); f1-f6 test full floating point,
@@ -7,7 +7,7 @@
 #   2. decompiler: rebuild the BASIC of every compiled test program (must recompile to
 #      identical machine code), and turn each listing back into an identical .p
 #   3. tape: make .wav and .tzx, decode them with an independent decoder (tapecheck.py)
-#      and with the toolset's own decoders (tests/cs/TapeTest.cs: also damaged audio,
+#      and with the toolkit's own decoders (tests/cs/TapeTest.cs: also damaged audio,
 #      other .wav formats, .p81 and ZX80 .o conversion)
 # Optional: give a folder of other .p files to round-trip them too:  tests/run_tests.sh ~/zx81files
 # Needs: mono (mcs), python3, pip install z80.
@@ -72,7 +72,7 @@ done
 echo "-- --run starts the emulator set up in the INI file (a stand-in script here)"
 printf '#!/bin/sh\necho "$@" > /tmp/zx81emu.out\n' > /tmp/zx81emu.sh; chmod +x /tmp/zx81emu.sh; rm -f /tmp/zx81emu.out
 printf '[Emulator]\nPath=/tmp/zx81emu.sh\nArguments=-q "{file}"\n' > /tmp/zx81test.ini
-ZX81TOOLSET_INI=/tmp/zx81test.ini mono build/zx81c.exe tests/t1.bas /tmp/zx81run.p --run > /dev/null
+ZX81TOOLKIT_INI=/tmp/zx81test.ini mono build/zx81c.exe tests/t1.bas /tmp/zx81run.p --run > /dev/null
 sleep 1; echo "emulator was given: $(cat /tmp/zx81emu.out 2>/dev/null)"
 echo "-- running (whole-number programs: stub ROM is enough)"
 for f in t1 t4 t5; do python3 tests/run81.py tests/$f.p --frames 600 --stub | tail -1; done

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds the five programs of the ZX81 toolset with Mono, compiling against the
+# Builds the five programs of the ZX81 BASIC Toolkit with Mono, compiling against the
 # .NET Framework 4.0 reference assemblies so they only use APIs that exist in
 # Windows' built-in .NET Framework (see CLAUDE.md).
 set -e

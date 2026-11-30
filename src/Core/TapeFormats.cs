@@ -8,7 +8,7 @@
 //     .wav         cassette audio, decoded (see TapeDecode.cs)
 //     .tzx         a tape image
 //  Files with another extension are recognised by their contents where possible.
-//  Every result is a plain .p image, so the rest of the toolset doesn't need to know
+//  Every result is a plain .p image, so the rest of the toolkit doesn't need to know
 //  where it came from; Notes say what was done to get it.
 // =====================================================================================
 using System;
@@ -31,7 +31,7 @@ namespace ZX81Compiler
 
     public static class TapeFormats
     {
-        /// <summary>Extensions the toolset can open.</summary>
+        /// <summary>Extensions the toolkit can open.</summary>
         public static readonly string[] Extensions = { ".p", ".81", ".p81", ".o", ".80", ".wav", ".tzx" };
 
         // Every kind of file, for the Open dialogs: name and extensions. Windows' Open

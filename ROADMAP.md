@@ -1,6 +1,6 @@
 # Enhancements being considered
 
-This is a list of ideas for future versions of the ZX81 BASIC Toolset. Nothing here is promised, and the order may change. Suggestions and comments are welcome via [GitHub Issues](../../issues).
+This is a list of ideas for future versions of the ZX81 BASIC Toolkit. Nothing here is promised, and the order may change. Suggestions and comments are welcome via [GitHub Issues](../../issues).
 
 Each item says which program it is for and roughly how much work it is (**small**, **medium** or **large**). The ones marked ⭐ are the current favourites for the next version.
 
@@ -21,7 +21,7 @@ Each item says which program it is for and roughly how much work it is (**small*
 
 | # | Enhancement | What it would do | Size |
 |---|---|---|---|
-| 9 ⭐ | **Read other tools' listing formats** | Accept listings written for ZXText2P and similar tools, with their own ways of writing quotes, graphics and inverse characters, as well as this toolset's escapes. Many existing listings use those formats. | small |
+| 9 ⭐ | **Read other tools' listing formats** | Accept listings written for ZXText2P and similar tools, with their own ways of writing quotes, graphics and inverse characters, as well as this toolkit's escapes. Many existing listings use those formats. | small |
 | 10 | **Machine code in a REM line** | Assemble an `.asm` file into a `REM` line of a BASIC only program, the classic way ZX81 programs combined BASIC and machine code. | medium |
 | 11 | **Listing protection options** | Optionally hide a line (such as the machine code line) from `LIST`, or stop lines being edited, as some ZX81 programs did. | small |
 | 12 | **A more exact memory check** | Work out the room taken by strings and arrays more fully when checking whether a program fits a 1K or 2K ZX81. | small |

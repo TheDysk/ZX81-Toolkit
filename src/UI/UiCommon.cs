@@ -70,7 +70,7 @@ namespace ZX81Compiler
 
         public static void Error(IWin32Window owner, string msg)
         {
-            MessageBox.Show(owner, msg, "ZX81 toolset", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show(owner, msg, "ZX81 BASIC Toolkit", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
 
         /// <summary>Allow files to be dropped on a form.</summary>

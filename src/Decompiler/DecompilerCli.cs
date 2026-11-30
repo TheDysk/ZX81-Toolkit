@@ -30,7 +30,7 @@ using System.Reflection;
 // version in step with Versions.cs.
 [assembly: AssemblyTitle("ZX81 Decompiler (command line)")]
 [assembly: AssemblyDescription("Turns ZX81 .p files back into BASIC listings and Z80 assembly")]
-[assembly: AssemblyProduct("ZX81 BASIC Toolset")]
+[assembly: AssemblyProduct("ZX81 BASIC Toolkit")]
 [assembly: AssemblyCopyright("Copyright (c) Simon Round 2026")]
 [assembly: AssemblyVersion("0.9.1.0")]
 [assembly: AssemblyFileVersion("0.9.1.0")]

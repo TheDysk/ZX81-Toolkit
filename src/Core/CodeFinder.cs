@@ -407,7 +407,7 @@ namespace ZX81Compiler
             }
             var sb = new StringBuilder();
             sb.AppendLine("; Machine code from " + sourceName);
-            sb.AppendLine("; Disassembled by the ZX81 toolset decompiler.");
+            sb.AppendLine("; Disassembled by the ZX81 BASIC Toolkit decompiler.");
             sb.AppendLine(";");
             foreach (var e in ca.Entries) sb.AppendLine("; Entry: " + Z80Disasm.Hex(e.Address, 4) + " (" + e.Address + ") - " + e.Source);
             foreach (var n in ca.Notes) sb.AppendLine("; " + n);

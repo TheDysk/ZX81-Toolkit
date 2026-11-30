@@ -24,7 +24,7 @@ public static class ToolTest {
       byte[] back = r.MakeP(r.Listing, d, true, true);
       bool same = back != null && back.SequenceEqual(p.Data);
       if (!same) bad++;
-      string rec = r.Recovered.IsOurs ? (r.Recovered.Verified ? "BASIC rebuilt+verified" : "BASIC NOT VERIFIED") : "not compiled by toolset";
+      string rec = r.Recovered.IsOurs ? (r.Recovered.Verified ? "BASIC rebuilt+verified" : "BASIC NOT VERIFIED") : "not compiled by toolkit";
       if (r.Recovered.IsOurs && !r.Recovered.Verified) bad++;
       Console.WriteLine("{0,-34} listing->.p {1}; {2}", Path.GetFileName(f), same ? "identical" : "DIFFERENT", rec);
     }
