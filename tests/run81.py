@@ -84,7 +84,8 @@ def run(pfile, keys=(), frames=3000, quiet=False, breakframe=None, snaps=(), rom
         romimg[addr:addr+len(bs)] = bytes(bs)
     # the keyboard and FAST/SLOW are always replaced (keys come from --keys)
     put(0x02BB, [0x2A, 0x00, 0x3F, 0xC9])       # KEYBOARD: LD HL,(3F00h) ; RET
-    put(0x07BD, [0x21, 0x02, 0x3F, 0x37, 0xC9]) # DECODE: LD HL,3F02h ; SCF ; RET
+    put(0x07BD, [0x21, 0x02, 0x3F, 0x16, 0x00, 0x37, 0xC9]) # DECODE: LD HL,3F02h ; LD D,0 ; SCF ; RET
+                                                # (D = 0 as the real DECODE leaves it: BASIC's INKEY$ uses it for the length)
     put(0x0F23, [0xC9]); put(0x0F2B, [0xC9])    # FAST / SLOW
     put(0x3FF8, [0x18, 0xFE])                   # JR $ : "returned to BASIC"
     if realrom:

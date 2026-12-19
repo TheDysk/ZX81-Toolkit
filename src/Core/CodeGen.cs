@@ -148,6 +148,10 @@ namespace ZX81Compiler
         /// edited on a ZX81, which protects the code; line 1, the default, is an ordinary
         /// line. The code is at 16514 either way, so nothing else changes.</summary>
         public bool CodeLine0;
+        /// <summary>Leave out the rt_syncpos call before PEEK and USR, as compilers before
+        /// V0.9.2 did (they didn't keep DF_CC / S_POSN up to date). Not an option for
+        /// users: the decompiler sets it to check a program made by an older version.</summary>
+        public bool NoSyncPos;
         /// <summary>The line that chooses line 0 in a listing.</summary>
         public const string CodeLine0Directive = "#CODE_LINE0";
         /// <summary>Is this line the #CODE_LINE0 directive?</summary>
@@ -201,6 +205,11 @@ namespace ZX81Compiler
         CompileError Err(string m) { return new CompileError(curLine, m); }
 
         /// <summary>Emit "CALL rt" and make sure the runtime routine is included.</summary>
+        /// <summary>Before PEEK / USR: copy the print position to DF_CC and S_POSN (V0.9.2
+        /// on; not when Options.NoSyncPos, which the decompiler uses to verify programs
+        /// made by V0.9.1 and earlier).</summary>
+        void SyncPos() { if (!opt.NoSyncPos) Call("rt_syncpos"); }
+
         void Call(string rt)
         {
             Use(rt);
@@ -1075,9 +1084,11 @@ namespace ZX81Compiler
                 case "ABS": GenNum(fn.Arg, f); Call("rt_abs"); return;
                 case "SGN": GenNum(fn.Arg, f); Call("rt_sgn"); return;
                 case "INT": GenNum(fn.Arg, f); return;           // values are already whole numbers
-                case "PEEK": GenNum(fn.Arg, f); Op("LD L,(HL)"); Op("LD H,0"); return;
+                // PEEK and USR first copy the print position to DF_CC / S_POSN (rt_syncpos),
+                // so reading the screen through them works as on a ZX81
+                case "PEEK": SyncPos(); GenNum(fn.Arg, f); Op("LD L,(HL)"); Op("LD H,0"); return;
                 // USR: call the machine code; like the ZX81, the result is whatever is in BC
-                case "USR": GenNum(fn.Arg, f); Call(full ? "rt_usrb" : "rt_usr"); Op("LD H,B"); Op("LD L,C"); return;
+                case "USR": SyncPos(); GenNum(fn.Arg, f); Call(full ? "rt_usrb" : "rt_usr"); Op("LD H,B"); Op("LD L,C"); return;
                 case "CODE": GenStrRegion(fn.Arg, f); Call("rt_code"); return;
                 case "LEN": GenStrRegion(fn.Arg, f); Op("LD L,C"); Op("LD H,0"); return;   // length is in C
             }

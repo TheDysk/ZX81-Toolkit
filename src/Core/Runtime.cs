@@ -1090,6 +1090,35 @@ rc_addr:                ; HL = display address of row H, column L. Uses A, DE
     INC HL
     RET
 ");
+            C("rt_syncpos", "rc_addr", @"
+rt_syncpos:             ; copy the print position into the ZX81's own system variables
+; Compiled PRINT keeps its position in PR_ROW / PR_COL. Before a PEEK or USR this
+; puts it in DF_CC (16398: the display address the next character goes to) and
+; S_POSN (16441: 33 - column, 16442: 24 - row), as the ZX81's PRINT leaves them,
+; so a program can read the screen with PEEK (PEEK 16398+256*PEEK 16399) and
+; machine code sees the right position. Keeps every register.
+    PUSH AF
+    PUSH BC
+    PUSH DE
+    PUSH HL
+    CALL pr_addr
+    LD (400Eh),HL           ; DF_CC
+    LD A,(PR_COL)
+    LD B,A
+    LD A,33
+    SUB B
+    LD (4039h),A            ; S_POSN column
+    LD A,(PR_ROW)
+    LD B,A
+    LD A,24
+    SUB B
+    LD (403Ah),A            ; S_POSN line
+    POP HL
+    POP DE
+    POP BC
+    POP AF
+    RET
+");
             C("rt_prchr", "rc_addr scr_up", @"
 rt_newline:
     LD A,76h                ; NEWLINE

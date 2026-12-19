@@ -198,6 +198,8 @@ namespace ZX81Compiler
             var codeLine = p.Lines.FirstOrDefault(l => entry >= l.BodyAddr && entry < l.End);
             res.CodeLine = codeLine != null ? codeLine.Number : -1;
             res.Options.CodeLine0 = res.CodeLine == 0;
+            // made before V0.9.2 (no rt_syncpos before PEEK / USR)? Then verify it the same way
+            res.Options.NoSyncPos = !rtAt.ContainsValue("rt_syncpos");
             // full floating point programs start with rt_ffull (5-byte numbers everywhere)
             full = rtAt.ContainsValue("rt_ffull");
             res.Options.Numbers = full ? NumberMode.FullFloat : NumberMode.FloatIslands;
@@ -892,6 +894,7 @@ namespace ZX81Compiler
                 case "rt_randomize": Emit(new RandStmt(), end); break;
                 case "rt_rand": Emit(new RandStmt { N = Unsigned(Num(HL)) }, end); break;
                 case "rt_brk": brkPending = true; break;
+                case "rt_syncpos": break;                        // before PEEK / USR: changes nothing the BASIC can see
                 // ---- floating point ----
                 case "rt_finit": lineStart = end; break;        // start-up code
                 case "rt_ffull": lineStart = end; break;        // start-up code (full floating point)
@@ -1284,7 +1287,7 @@ namespace ZX81Compiler
         // ------------------------------------------------------------------
         void Verify()
         {
-            var cr = Compiler.Compile(res.Listing, new Options { Autorun = res.Options.Autorun, BreakCheck = res.Options.BreakCheck, MaxString = res.Options.MaxString, Ram = res.Options.Ram, Numbers = res.Options.Numbers, CodeLine0 = res.Options.CodeLine0, MakeListing = false });
+            var cr = Compiler.Compile(res.Listing, new Options { Autorun = res.Options.Autorun, BreakCheck = res.Options.BreakCheck, MaxString = res.Options.MaxString, Ram = res.Options.Ram, Numbers = res.Options.Numbers, CodeLine0 = res.Options.CodeLine0, NoSyncPos = res.Options.NoSyncPos, MakeListing = false });
             if (!cr.Success)
             {
                 res.Notes.Add("The rebuilt BASIC doesn't compile: " + string.Join("; ", cr.Diagnostics.Where(d => d.IsError).Select(d => d.ToString()).Take(3)));

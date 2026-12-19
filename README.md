@@ -164,6 +164,7 @@ GOTO and GOSUB can use a calculated line number, e.g. `GOTO 100*N`.
 - `LOAD "name"` (or `LOAD ""`) loads another program. That program then runs if it auto-runs, as on the ZX81.
 - `NEW` wipes the program, as on the ZX81.
 - `LIST`, `LLIST` and `CONT` are accepted but do nothing, with a warning. A compiled program has no BASIC to list (the only BASIC in memory is the machine code line), and nothing stopped to continue.
+- Reading the screen works as on a ZX81: `PRINT AT row,col;` followed by `PEEK (PEEK 16398+256*PEEK 16399)` gives the character there, as games use for collision detection. Before each `PEEK` and `USR`, a compiled program copies its print position into the system variables DF_CC (16398) and S_POSN (16441–16442). (Since 0.9.2.)
 
 **Functions and operators:** `ABS SGN INT SQR PEEK USR CODE LEN VAL CHR$ STR$ INKEY$ RND PI SIN COS TAN ASN ACS ATN LN EXP`, `NOT AND OR`, `+ - * / **`, and comparisons on numbers and strings. String slicing works: `A$(2)`, `A$(2 TO 5)`, `A$( TO 3)`, `A$(4 TO )`. Numeric arrays can have 1 or 2 dimensions; string arrays work like on the ZX81 (`DIM A$(n,m)`).
 
@@ -303,10 +304,11 @@ So with `--ram 32` or `--ram 64` (the **RAM** box in the GUI):
 - **Float islands and integer only** (not full floating point): outside floating point, division truncates (`7/2` is 3, `-7/2` is −3) and `2**-1` is 0 (write `7/2.0` to get 3.5). Variables hold whole numbers. `RND*n` gives a fast whole number from 0 to n−1, so `INT (RND*6)+1` works as expected, and `RND` on its own gives a fraction (0 to 0.99998), but not the ZX81's sequence.
 - **Variables** start at 0 instead of giving "variable not found". Ordinary string variables hold up to 255 characters.
 - **DIM:** sizes must be constant numbers. Arrays are not bounds checked.
-- **Screen:** printing below line 21 scrolls instead of stopping with error 5.
+- **Screen:** printing below line 21 scrolls instead of stopping with error 5. `PRINT AT` off the screen (a column of 32 or more, or a line below 21) is ignored instead of stopping with an error (report B for the column).
+- **Print position:** a `POKE` into DF_CC or S_POSN, or machine code that prints through the ROM, doesn't move the compiled print position; use `PRINT AT` afterwards.
 - **Statements per line:** one, as on the ZX81.
 
-Compiled programs run much faster, so games often need extra `PAUSE` lines to stay playable.
+Compiled programs run much faster, so games often need extra `PAUSE` lines to stay playable. All known differences and problems are listed in [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 
 ## The decompiler
 
@@ -451,7 +453,7 @@ Output goes to `build/`: all five executables.
 
 ### Releases
 
-`.github/workflows/release.yml` builds a release on GitHub when a version tag is pushed (`git tag v1.01`, then `git push origin v1.01`). It runs `tests/run_tests.sh` on Linux (the tests that need the ZX81 ROM are skipped, because the ROM can't be put in the repository), builds the five programs on Windows with `build.bat`, and publishes `ZX81-Toolkit-win.zip` (the programs, `README.md`, `LICENSE` and `examples/`) as a GitHub Release.
+`.github/workflows/release.yml` builds a release on GitHub when a version tag is pushed (`git tag v1.01`, then `git push origin v1.01`). It runs `tests/run_tests.sh` on Linux (the tests that need the ZX81 ROM are skipped, because the ROM can't be put in the repository), builds the five programs on Windows with `build.bat`, and publishes `ZX81-Toolkit-win.zip` (the programs, `README.md`, `LICENSE` and `examples/`) as a GitHub Release. Tags may start with `v` or `V`. It can also be started by hand for a tag that already exists (**Actions → Release → Run workflow**); if that release already exists, the zip is added to it without changing its title or notes. Each release's changes go in [VERSION_HISTORY.md](VERSION_HISTORY.md).
 
 ## How it works
 
@@ -485,7 +487,7 @@ Output goes to `build/`: all five executables.
 - runs the 32K and 64K test programs on emulated 64K, 32K and 16K machines, and with RAMTOP raised. They must run, or show `NEEDS 32K RAM` / `NEEDS 64K RAM` on machines without enough RAM;
 - builds large BASIC `.p` files for 32K and 64K packs (`tests/mkbig.py`: saved arrays past 32K and 48K, machine code at 40000, a display file above 32K) and checks they round-trip and get the right RAM estimate and warnings;
 - checks strict integer mode (a whole-number program compiles identically with `#STRICT_INT`; a floating-point one is refused), `--float` and the directives, and `--run` with a stand-in emulator;
-- compiles the full floating point tests `f1`–`f6` and runs each, and the same BASIC in the ZX81 ROM's own interpreter (`tests/cmpbasic.py`, using `run81.py --basic`): the screens and any error report must be identical. That covers arithmetic and functions, fractions in variables, arrays and `FOR` loops, `RND` after `RAND`, `USR`, rounding for `AT`/`PLOT`/`CHR$`, and errors 6 and A. Every test program is also compiled in full floating point and decompiled;
+- compiles the full floating point tests `f1`–`f8` and runs each, and the same BASIC in the ZX81 ROM's own interpreter (`tests/cmpbasic.py`, using `run81.py --basic`): the screens and any error report must be identical. That covers arithmetic and functions, fractions in variables, arrays and `FOR` loops, `RND` after `RAND`, `USR`, rounding for `AT`/`PLOT`/`CHR$`, errors 6 and A, reading the screen through DF_CC and S_POSN (`f7`), and `LET K$=INKEY$` with a key held (`f8`; these two are also run in float islands). Every test program is also compiled in full floating point and decompiled;
 - turns `.p` files into `.wav`, `.tzx` and `.p81` and back, byte for byte, in the C# test `tests/cs/TapeTest.cs` and again through `zx81dc --extract`. The `.wav` tests include 8-bit stereo, 24-bit and float recordings, inverted, quiet, noisy and fast ones;
 - damages recordings (a dropout, a burst of noise, a cut-off end, silence) and checks each is reported at the right `[mm:ss.ms]` time;
 - converts ZX81 programs to ZX80 `.o` files and back, and a hand-made ZX80 file to ZX81 BASIC;
@@ -523,10 +525,16 @@ tests/           test listings, emulator harness, test drivers, expected results
 examples/        fortress.txt (small game), clock.txt (floating point), feature_test.txt
 build.sh         build with Mono
 build.bat        build on Windows
-.github/workflows/release.yml   builds, tests and publishes a release for a v* tag
+.github/workflows/release.yml   builds, tests and publishes a release for a v* or V* tag
+VERSION_HISTORY.md   what changed in each version
+KNOWN_ISSUES.md  known problems and limits, with ways round them
 ROADMAP.md       enhancements being considered
 LICENSE          MIT licence
 ```
+
+## Version history and known issues
+
+What changed in each version is in [VERSION_HISTORY.md](VERSION_HISTORY.md). Problems that are known but not fixed yet, with ways round them, are in [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 
 ## Future enhancements
 

@@ -489,6 +489,9 @@ LET (optional), PRINT (with ; , AT y,x and TAB n), IF ... THEN followed by a sta
 # Functions and operators
 ABS SGN INT SQR PEEK USR CODE LEN VAL CHR$ STR$ INKEY$ RND PI SIN COS TAN ASN ACS ATN LN EXP; NOT AND OR; comparisons = <> < > <= >= on numbers and strings; + - * / **.
 String slicing works: A$(2), A$(2 TO 5), A$( TO 3), A$(4 TO ).
+Reading the screen works as on a ZX81: after PRINT AT row,col; the expression PEEK (PEEK 16398+256*PEEK 16399) gives the character there, as games use for collision detection. Before each PEEK and USR the compiled program copies its print position into DF_CC (16398) and S_POSN (16441-16442). A POKE into those, though, doesn't move the compiled print position: use PRINT AT.
+PRINT AT off the screen (a column of 32 or more, or a line below 21) is ignored, where a ZX81 stops with an error.
+Known problems and limits are listed in KNOWN_ISSUES.md, and the changes in each version in VERSION_HISTORY.md.
 
 # Numbers: three ways to work them out
 Choose how the compiled program works out numbers in the Numbers box on the options bar (or with --float on the command line, or with a line of its own in the listing). Full floating point is the default.

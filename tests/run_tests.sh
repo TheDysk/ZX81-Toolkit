@@ -2,7 +2,7 @@
 # Rebuild everything and test the toolkit.
 #   1. compiler: compile the test listings, cross-check the assembler, run them on a
 #      Z80 emulator; programs with known results are compared with tests/expected.
-#      t1-t12 test float islands (fast whole numbers); f1-f6 test full floating point,
+#      t1-t12 test float islands (fast whole numbers); f1-f8 test full floating point,
 #      whose results are compared with the same BASIC run by the ROM's own interpreter
 #   2. decompiler: rebuild the BASIC of every compiled test program (must recompile to
 #      identical machine code), and turn each listing back into an identical .p
@@ -43,12 +43,12 @@ mono /tmp/basiconlytest.exe tests/t1.bas | grep -v "^ok    "
 # zx81c --basic-only makes the same bytes as tokenising the listing directly, for every test listing
 mcs -langversion:5 -nowarn:414,219,168 -out:/tmp/tooltest.exe src/Core/*.cs tests/cs/ToolTest.cs
 n=0; bad=""
-for f in t1 t2 t3 t4 t5 t6 t7 t8 t9 t10 f1 f2 f3 f4 f5 f6; do
+for f in t1 t2 t3 t4 t5 t6 t7 t8 t9 t10 f1 f2 f3 f4 f5 f6 f7 f8; do
   mono build/zx81c.exe --basic-only --no-autorun tests/$f.bas /tmp/zx81bo_$f.p > /dev/null
   mono /tmp/tooltest.exe --mkp tests/$f.bas /tmp/zx81mkp_$f.p
   if cmp -s /tmp/zx81bo_$f.p /tmp/zx81mkp_$f.p; then n=$((n+1)); else bad="$bad $f"; fi
 done
-echo "zx81c --basic-only = the listing tokenised directly: $n of 16 identical${bad:+ - DIFFERENT:$bad}"
+echo "zx81c --basic-only = the listing tokenised directly: $n of 18 identical${bad:+ - DIFFERENT:$bad}"
 # t11 (arrays for a 32K pack) is too big for ordinary BASIC, which only uses 16K
 code=0; mono build/zx81c.exe --basic-only tests/t11.bas /tmp/zx81bo_t11.p > /tmp/zx81bo.out || code=$?
 [ $code = 1 ] && grep -q "doesn't fit a ZX81 with 16K" /tmp/zx81bo.out && echo "t11 refused as too big for BASIC: ok" || echo "t11 too big: FAIL"
@@ -99,7 +99,7 @@ else
   echo "-- no ZX81 ROM (tests/zx81.rom): skipping the floating point / printer / tape runs"
 fi
 echo "== full floating point (the default)"
-for f in f1 f2 f3 f4 f5 f6; do
+for f in f1 f2 f3 f4 f5 f6 f7 f8; do
   mono build/zx81c.exe tests/$f.bas tests/$f.p --asm tests/$f.asm > /dev/null
   echo "$f: $(python3 tests/asmcheck.py tests/$f.asm tests/$f.p | tail -1)"
 done
@@ -131,6 +131,16 @@ if [ -n "$ROM" ]; then
     mono /tmp/tooltest.exe --mkp tests/$f.bas /tmp/zx81basic_$f.p
     python3 tests/cmpbasic.py tests/full_$f.p /tmp/zx81basic_$f.p --frames 3000
   done
+  echo "-- reading the screen through DF_CC / S_POSN (f7), and LET K\$=INKEY\$ with J held (f8), both number modes"
+  mono /tmp/tooltest.exe --mkp tests/f7.bas /tmp/zx81basic_f7.p
+  mono /tmp/tooltest.exe --mkp tests/f8.bas /tmp/zx81basic_f8.p
+  mono build/zx81c.exe --float islands tests/f7.bas /tmp/zx81isl_f7.p > /dev/null
+  mono build/zx81c.exe --float islands tests/f8.bas /tmp/zx81isl_f8.p > /dev/null
+  python3 tests/cmpbasic.py tests/f7.p /tmp/zx81basic_f7.p --frames 1500
+  python3 tests/cmpbasic.py /tmp/zx81isl_f7.p /tmp/zx81basic_f7.p --frames 1500
+  keysJ=$(python3 -c "print(','.join('%d:J' % f for f in range(5, 6000, 5)))")
+  python3 tests/cmpbasic.py tests/f8.p /tmp/zx81basic_f8.p --frames 6000 --keys "$keysJ"
+  python3 tests/cmpbasic.py /tmp/zx81isl_f8.p /tmp/zx81basic_f8.p --frames 6000 --keys "$keysJ"
   echo "-- BASIC only output run by the ROM's own BASIC (16K, and 1K with a collapsed screen)"
   mono build/zx81c.exe tests/b1.bas /tmp/zx81b1.p > /dev/null
   mono build/zx81c.exe --ram 1 tests/b1.bas /tmp/zx81b1k.p > /dev/null
@@ -143,7 +153,7 @@ mcs -langversion:5 -nowarn:414,219,168 -out:/tmp/tooltest.exe src/Core/*.cs test
 mono /tmp/tooltest.exe tests/t1.p tests/t2.p tests/t3.p tests/t4.p tests/t5.p tests/t5opt.p tests/t6.p \
   tests/t7.p tests/t8.p tests/t9.p tests/t10.p tests/t11.p tests/t12.p examples/fortress.p examples/clock.p
 echo "-- full floating point programs"
-mono /tmp/tooltest.exe tests/f1.p tests/f2.p tests/f3.p tests/f4.p tests/f5.p tests/f6.p tests/full_t1.p tests/full_t2.p \
+mono /tmp/tooltest.exe tests/f1.p tests/f2.p tests/f3.p tests/f4.p tests/f5.p tests/f6.p tests/f7.p tests/f8.p tests/full_t1.p tests/full_t2.p \
   tests/full_t3.p tests/full_t4.p tests/full_t5.p tests/full_t6.p tests/full_t7.p tests/full_t8.p tests/full_t9.p \
   tests/full_t10.p tests/full_t11.p tests/full_fortress.p tests/full_clock.p
 echo "-- control files (.ctl): LABEL, COMMENT, CODE and DATA"
