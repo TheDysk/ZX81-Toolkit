@@ -27,8 +27,8 @@ using System.Reflection;
 [assembly: AssemblyDescription("Turns ZX81 .p files back into BASIC listings and Z80 assembly")]
 [assembly: AssemblyProduct("ZX81 BASIC Toolkit")]
 [assembly: AssemblyCopyright("Copyright (c) Simon Round 2026")]
-[assembly: AssemblyVersion("0.9.2.0")]
-[assembly: AssemblyFileVersion("0.9.2.0")]
+[assembly: AssemblyVersion("0.9.3.0")]
+[assembly: AssemblyFileVersion("0.9.3.0")]
 
 namespace ZX81Compiler
 {
@@ -219,6 +219,7 @@ Only for programs made by the ZX81 BASIC Compiler. The decompiler reads the comp
 The RAM the program was compiled for (16K, 32K or 64K) is detected too, and shown in the report and at the top of the rebuilt BASIC.
 So is how the program works out numbers: full floating point (5-byte numbers and the ROM calculator for all arithmetic, as the ZX81; the compiler's default) or float islands (fast whole numbers, with floating point only where an expression needs it). Integer only makes the same code as float islands. Both are read back into BASIC, and the rebuilt BASIC starts with a #FULL_FLOAT or #FLOAT_ISLANDS line so that it compiles the same way whatever the compiler's Numbers box is set to.
 The line the machine code is in is found as well: line 1 (the compiler's default) or line 0 (its Machine code in line 0 option). For line 0 the rebuilt BASIC also gets a #CODE_LINE0 line, so the code goes back into line 0 when it is compiled again.
+Machine code the original listing kept in its own REM lines (called with USR 16514 and so on) is put back exactly as it was at the top of the rebuilt BASIC, and its code is traced from the USR calls in the compiled program. The rebuilt BASIC compiles back to an identical .p file.
 Everything the compiler supports is recognised, including floating point (SIN, PI, 0.5 ...), LPRINT, COPY, SAVE, LOAD and NEW. Lines that compile to nothing (REM, LIST, LLIST, CONT) can only come back as REM, and only when the program had a line table (computed GOTO / GOSUB); otherwise the lines are renumbered 10, 20, 30 ...
 Ordinary machine code (written by hand or by other tools) can't be turned back into BASIC. It is shown in the Machine code tab instead.
 

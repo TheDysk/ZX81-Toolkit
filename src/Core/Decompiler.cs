@@ -56,6 +56,10 @@ namespace ZX81Compiler
             var r = new DecompileResult { File = p, Name = name, Control = ctl };
             r.Code = CodeFinder.Analyze(p, ctl);
             r.Recovered = Recover.Run(p, r.Code);
+            // a compiled program's USR calls are inside its machine code, so the first look
+            // didn't see them: look again with their addresses (e.g. machine code kept in line 1)
+            if (r.Recovered.Success && r.Recovered.UsrTargets.Count > 0)
+                r.Code = CodeFinder.Analyze(p, ctl, r.Recovered.UsrTargets);
             if (r.Recovered.Success) r.Basic = Header(p, name, "BASIC rebuilt from the machine code made by the ZX81 BASIC compiler", r) + r.Recovered.Listing;
 
             int esc;
@@ -97,7 +101,10 @@ namespace ZX81Compiler
                     ", BREAK check " + (r.Recovered.Options.BreakCheck ? "on" : "off") + ", auto-run " + (r.Recovered.Options.Autorun ? "on" : "off") +
                     ", RAM " + r.Recovered.Options.Ram + "K, numbers: " + NumberModes.Display[(int)r.Recovered.Options.Numbers].ToLowerInvariant() +
                     " (the " + NumberModes.Directives[(int)r.Recovered.Options.Numbers] + " line below sets it)" +
-                    ", machine code in line " + (r.Recovered.Options.CodeLine0 ? "0 (the " + Options.CodeLine0Directive + " line below sets it)" : "1"));
+                    ", machine code in line " + (r.Recovered.Options.CodeLine0 ? "0 (the " + Options.CodeLine0Directive + " line below sets it)" : r.Recovered.CodeLine.ToString()) +
+                    (r.Recovered.KeptLines.Count > 0 ? "\r\n# Line" + (r.Recovered.KeptLines.Count == 1 ? " " : "s ") + string.Join(", ", r.Recovered.KeptLines) +
+                        " below " + (r.Recovered.KeptLines.Count == 1 ? "was" : "were") + " kept exactly from the original listing (machine code in a REM line); the compiler keeps " +
+                        (r.Recovered.KeptLines.Count == 1 ? "it" : "them") + " again, with the compiled code after " + (r.Recovered.KeptLines.Count == 1 ? "it" : "them") : ""));
                 foreach (var n in r.Recovered.Notes) sb.AppendLine("# " + n);
             }
             else

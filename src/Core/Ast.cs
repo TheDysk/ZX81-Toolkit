@@ -341,6 +341,9 @@ namespace ZX81Compiler
         /// <summary>In full floating point, the numeric expressions that are still worked out
         /// as whole numbers in HL (then put on the calculator stack): constants, PEEK, CODE,
         /// LEN, USR and string comparisons. Everything else uses the ROM calculator.</summary>
+        /// <summary>Is e a USR call?</summary>
+        public static bool IsUsr(Expr e) { var f = e as Func; return f != null && f.Name == "USR"; }
+
         public static bool WholeByNature(Expr e)
         {
             if (e is NumLit) return true;

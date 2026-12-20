@@ -40,6 +40,9 @@ namespace ZX81Compiler
         public Options Options = new Options();   // compiler options detected
         public int BssStart, BssSize;             // where the compiled program keeps its variables at run time
         public int CodeLine = -1;                 // the BASIC line the machine code is in (1, or 0 for --line0; -1 = not in a line)
+        public bool LongStrings;                  // compiled with strings over 255 characters (V0.9.3)
+        public List<int> KeptLines = new List<int>();   // line numbers kept exactly before the code line (machine code in REM lines)
+        public List<int> UsrTargets = new List<int>();  // fixed addresses the compiled program calls with USR
         public readonly List<string> Notes = new List<string>();
     }
 
@@ -110,6 +113,7 @@ namespace ZX81Compiler
         PFile p;
         RecoverResult res = new RecoverResult();
         int entry, entrySp, mainStart, mainEnd, runtimeStart, bss, bssSize, rtStop;
+        readonly StringBuilder keptText = new StringBuilder();                   // kept lines, exactly
         readonly Dictionary<int, string> rtAt = new Dictionary<int, string>();   // address -> runtime label
         List<Instr> code;                                                        // the compiled lines, decoded
         Dictionary<int, int> index;                                              // address -> position in code
@@ -191,6 +195,14 @@ namespace ZX81Compiler
             bssSize = m[init + 4] | m[init + 5] << 8;
             res.BssStart = bss; res.BssSize = bssSize;
             res.Options.BreakCheck = rtAt.ContainsValue("rt_brk");
+            // long strings (V0.9.3): the capacity STRCAP is the operand of LD HL,STRCAP at
+            // ss2_cap (rt_strset2) or ap2_cap (rt_append2). Compiling again with it as the
+            // Max string length gives the same capacity.
+            foreach (string capLabel in new[] { "ss2_cap", "ap2_cap" })
+            {
+                int capAt = rtAt.FirstOrDefault(kv => kv.Value == capLabel).Key;
+                if (capAt != 0) { res.Options.MaxString = m[capAt + 1] | m[capAt + 2] << 8; res.LongStrings = true; break; }
+            }
             // variables at 8000h and up: compiled for a 32K or 64K RAM pack
             res.Options.Ram = bss >= 0x8000 ? (bss + bssSize > 0xC000 ? 64 : 32) : 16;
             res.Options.Autorun = p.AutoRunLine != null;
@@ -198,8 +210,19 @@ namespace ZX81Compiler
             var codeLine = p.Lines.FirstOrDefault(l => entry >= l.BodyAddr && entry < l.End);
             res.CodeLine = codeLine != null ? codeLine.Number : -1;
             res.Options.CodeLine0 = res.CodeLine == 0;
+            // lines before the code line were kept exactly from the listing (machine code in
+            // REM lines, V0.9.3): they go back into the rebuilt BASIC as they are
+            if (codeLine != null)
+                foreach (var kl in p.Lines.Where(l => l.BodyAddr < codeLine.BodyAddr))
+                {
+                    res.KeptLines.Add(kl.Number);
+                    keptText.Append(kl.Number).Append(' ').Append(Basic81.Detokenize(kl.Body, new DetokOptions { Style = ListStyle.Exact }).Text).Append("\r\n");
+                }
+            if (res.KeptLines.Count > 0) res.Options.CodeLine0 = false;
             // made before V0.9.2 (no rt_syncpos before PEEK / USR)? Then verify it the same way
             res.Options.NoSyncPos = !rtAt.ContainsValue("rt_syncpos");
+            // made before V0.9.3 (USR through rt_usr / rt_usrb, not rt_usrz)? Verify it that way
+            res.Options.OldUsr = rtAt.ContainsValue("rt_usr") || rtAt.ContainsValue("rt_usrb");
             // full floating point programs start with rt_ffull (5-byte numbers everywhere)
             full = rtAt.ContainsValue("rt_ffull");
             res.Options.Numbers = full ? NumberMode.FullFloat : NumberMode.FloatIslands;
@@ -220,7 +243,7 @@ namespace ZX81Compiler
         /// <summary>Bytes per numeric array element.</summary>
         int ElemSize { get { return full ? 5 : 2; } }
         /// <summary>Was this numeric expression worked out by the ROM calculator?</summary>
-        bool OnCalc(Expr e) { return full ? e != null && e.Type == VT.Num && !FloatMath.WholeByNature(e) : FloatMath.IsFloat(e); }
+        bool OnCalc(Expr e) { return full ? e != null && e.Type == VT.Num && (!FloatMath.WholeByNature(e) || (FloatMath.IsUsr(e) && !res.Options.OldUsr)) : FloatMath.IsFloat(e); }
         const int PastEnd = 0x10000;   // AddrRef target meaning "a line number after the last line"
 
         void SetRuntime(List<KeyValuePair<int, Template>> found)
@@ -289,6 +312,7 @@ namespace ZX81Compiler
                     if (Is(i + 1, "ADD HL,DE") && Is(i + 2, "LD BC,nn")) strArr2[x.Value] = At(i + 2).Value;
                     else if ((Is(i - 1, "ADD HL,HL") || IsCallTo(i - 1, "rt_mul5")) && Is(i + 1, "ADD HL,DE")) numArrBase.Add(x.Value);
                     else if (Is(i + 1, "LD A,n") && IsCallTo(i + 2, "rt_strset")) { strDyn.Add(x.Value); res.Options.MaxString = At(i + 1).Value; }
+                    else if (IsCallTo(i + 1, "rt_strset2")) strDyn.Add(x.Value);   // long strings (capacity read from the runtime)
                 }
             }
             foreach (var t in temps) strDyn.Remove(t);
@@ -303,7 +327,8 @@ namespace ZX81Compiler
             foreach (var d in strDyn) StrName(d);
             foreach (var d in strFixed) StrName(d);
             // capacity of ordinary strings, from the spacing of two of them
-            if (strDyn.Count >= 2) { var l = strDyn.ToList(); res.Options.MaxString = l[1] - l[0] - 1; }
+            // the gap between two string variables is the length byte(s) plus the capacity (long strings: already read from the runtime)
+            if (strDyn.Count >= 2 && !res.LongStrings) { var l = strDyn.ToList(); res.Options.MaxString = l[1] - l[0] - 1; }
             foreach (var f in forBlocks) numVars.Add(f);
             // FOR blocks also cover the limit, step and loop address: those aren't separate variables
             foreach (var f in forBlocks) { numVars.Remove(f + ForLimit); numVars.Remove(f + ForStep); numVars.Remove(f + ForBody); }
@@ -529,17 +554,21 @@ namespace ZX81Compiler
                         if (temps.Contains(v) && Is(i + 1, "LD (HL),n") && At(i + 1).Value == 0)
                         {
                             builds.Add(new Build { Addr = v });
+                            // long strings: the 2-byte length is cleared too
+                            if (Is(i + 2, "INC HL") && Is(i + 3, "LD (HL),n") && At(i + 3).Value == 0) return i + 4;
                             return i + 2;
                         }
-                        if (Is(i + 1, "LD C,(HL)") && Is(i + 2, "LD B,n") && Is(i + 3, "INC HL"))
+                        bool longLoad = Is(i + 1, "LD C,(HL)") && Is(i + 2, "INC HL") && Is(i + 3, "LD B,(HL)") && Is(i + 4, "INC HL");
+                        if ((Is(i + 1, "LD C,(HL)") && Is(i + 2, "LD B,n") && Is(i + 3, "INC HL")) || longLoad)
                         {
+                            int after = longLoad ? i + 5 : i + 4;
                             if (builds.Count > 0 && builds[builds.Count - 1].Addr == v)
                             {
                                 var b = builds[builds.Count - 1]; builds.RemoveAt(builds.Count - 1);
                                 HL = BC = new SR(Concat(b.Parts));
                             }
                             else HL = BC = new SR(new StrVar(StrName(v), new List<SliceArg>()));
-                            return i + 4;
+                            return after;
                         }
                         if (Is(i + 1, "LD BC,nn") && IsCallTo(i + 2, "rt_zero"))
                         {
@@ -686,7 +715,7 @@ namespace ZX81Compiler
                     if (Is(i + 1, "LD H,n")) { HL = new SN(new Func("PEEK", Unsigned(Num(HL)), VT.Num)); return i + 2; }
                     throw Fail("unexpected LD L,(HL)");
                 case "LD L,C":
-                    if (Is(i + 1, "LD H,n")) { HL = new SN(new Func("LEN", Str(HL), VT.Num)); return i + 2; }
+                    if (Is(i + 1, "LD H,n") || Is(i + 1, "LD H,B")) { HL = new SN(new Func("LEN", Str(HL), VT.Num)); return i + 2; }
                     throw Fail("unexpected LD L,C");
                 case "LD (HL),E":
                     if (Is(i + 1, "INC HL") && Is(i + 2, "LD (HL),D"))
@@ -818,19 +847,27 @@ namespace ZX81Compiler
                     throw Fail("unexpected rt_scmp");
                 case "rt_usr":
                 case "rt_usrb":
+                case "rt_usrz":
                     if (Is(i + 1, "LD H,B") && Is(i + 2, "LD L,C")) { HL = new SN(new Func("USR", Unsigned(Num(HL)), VT.Num)); return i + 3; }
                     throw Fail("unexpected USR");
-                case "rt_code": HL = new SN(new Func("CODE", Str(HL), VT.Num)); break;
+                case "rt_code":
+                case "rt_code2": HL = new SN(new Func("CODE", Str(HL), VT.Num)); break;
                 case "rt_val":
                     if (HL is SR && ((SR)HL).S == null) { HL = new SInput(); break; }
                     HL = new SN(new Func("VAL", Str(HL), VT.Num)); break;
                 case "rt_strcmp":
                     HL = new SCmp { L = Str(DE), R = Str(HL) };
                     break;
+                case "rt_strcmp2":
+                    Pop();                                  // the left length, still on the stack
+                    HL = new SCmp { L = Str(DE), R = Str(HL) };
+                    break;
                 // ---- strings ----
                 case "rt_numstr": HL = BC = new SR(new Func("STR$", Num(HL), VT.Str)); break;
-                case "rt_append": FindBuild(DE).Parts.Add(Str(HL)); break;
-                case "rt_appchr": FindBuild(DE).Parts.Add(new Func("CHR$", Num(A), VT.Str)); break;
+                case "rt_append":
+                case "rt_append2": FindBuild(DE).Parts.Add(Str(HL)); break;
+                case "rt_appchr":
+                case "rt_appchr2": FindBuild(DE).Parts.Add(new Func("CHR$", Num(A), VT.Str)); break;
                 case "rt_inkey":
                     if (Is(i + 1, "LD DE,nn") && Is(i + 2, "CALL C,nn"))
                     {
@@ -839,6 +876,7 @@ namespace ZX81Compiler
                     }
                     throw Fail("unexpected INKEY$");
                 case "rt_slice":
+                case "rt_slice2":
                     {
                         var region = Pop();
                         Expr from = Num(HL), to = Num(DE);
@@ -864,6 +902,7 @@ namespace ZX81Compiler
                     }
                 case "rt_input": HL = BC = new SR(null); break;
                 case "rt_strset":
+                case "rt_strset2":
                     {
                         var k = (SK)DE;
                         var target = new StrVar(StrName(k.V), new List<SliceArg>());
@@ -871,6 +910,9 @@ namespace ZX81Compiler
                         else Emit(new LetStmt { Target = target, Value = Str(HL) }, end);
                         break;
                     }
+                case "rt_strput2":
+                    Pop();                                  // the destination length, still on the stack
+                    goto case "rt_strput";
                 case "rt_strput":
                     {
                         Expr dst = Str(DE);
@@ -1205,7 +1247,8 @@ namespace ZX81Compiler
             }
             var fixedStmts = stmts.Select(kv => new KeyValuePair<int, Stmt>(kv.Key, FixStmt(kv.Value))).ToList();
             var numbers = new List<int>();
-            int nextNum = 10;
+            int keptMax = res.KeptLines.Count > 0 ? res.KeptLines.Max() : -1;
+            int nextNum = keptMax < 0 ? 10 : (keptMax / 10 + 1) * 10;      // above any kept lines
             foreach (var kv in fixedStmts)
             {
                 int n;
@@ -1239,7 +1282,11 @@ namespace ZX81Compiler
                 }
                 var text = new Dictionary<int, string>();
                 for (int k = 0; k < fixedStmts.Count; k++) text[numbers[k]] = BasicWriter.Stmt(fixedStmts[k].Value);
-                foreach (int n in all) sb.Append(n).Append(' ').Append(text.ContainsKey(n) ? text[n] : "REM").Append("\r\n");
+                foreach (int n in all)
+                {
+                    if (res.KeptLines.Contains(n) && !text.ContainsKey(n)) continue;   // a kept line: written exactly below
+                    sb.Append(n).Append(' ').Append(text.ContainsKey(n) ? text[n] : "REM").Append("\r\n");
+                }
                 needEnd = false;
             }
             else
@@ -1249,7 +1296,12 @@ namespace ZX81Compiler
             // whatever the compiler is set to
             // and #CODE_LINE0 if the machine code was in line 0, so it goes there again
             res.Listing = NumberModes.Directives[(int)res.Options.Numbers] + "\r\n" +
-                (res.Options.CodeLine0 ? Options.CodeLine0Directive + "\r\n" : "") + sb.ToString();
+                (res.Options.CodeLine0 ? Options.CodeLine0Directive + "\r\n" : "") + keptText.ToString() + sb.ToString();
+            foreach (System.Text.RegularExpressions.Match um in System.Text.RegularExpressions.Regex.Matches(sb.ToString(), @"\bUSR (\d+)\b"))
+            {
+                int ua = int.Parse(um.Groups[1].Value);
+                if (ua < 65536 && !res.UsrTargets.Contains(ua)) res.UsrTargets.Add(ua);
+            }
             res.Success = true;
             BasicWriter.LineOf = a => a;
         }
@@ -1287,7 +1339,7 @@ namespace ZX81Compiler
         // ------------------------------------------------------------------
         void Verify()
         {
-            var cr = Compiler.Compile(res.Listing, new Options { Autorun = res.Options.Autorun, BreakCheck = res.Options.BreakCheck, MaxString = res.Options.MaxString, Ram = res.Options.Ram, Numbers = res.Options.Numbers, CodeLine0 = res.Options.CodeLine0, NoSyncPos = res.Options.NoSyncPos, MakeListing = false });
+            var cr = Compiler.Compile(res.Listing, new Options { Autorun = res.Options.Autorun, BreakCheck = res.Options.BreakCheck, MaxString = res.Options.MaxString, Ram = res.Options.Ram, Numbers = res.Options.Numbers, CodeLine0 = res.Options.CodeLine0, NoSyncPos = res.Options.NoSyncPos, OldUsr = res.Options.OldUsr, MakeListing = false });
             if (!cr.Success)
             {
                 res.Notes.Add("The rebuilt BASIC doesn't compile: " + string.Join("; ", cr.Diagnostics.Where(d => d.IsError).Select(d => d.ToString()).Take(3)));
@@ -1295,8 +1347,11 @@ namespace ZX81Compiler
             }
             var np = PFile.Load(cr.PFile);
             var ol = p.Lines.FirstOrDefault(l => l.BodyAddr + 1 == entry);
-            var nl = np.Lines.FirstOrDefault();
-            if (ol != null && nl != null && ol.Body.SequenceEqual(nl.Body))
+            var nl = ol == null ? null : np.Lines.FirstOrDefault(l => l.Number == ol.Number);
+            // the kept lines (if any) must come out byte for byte the same, at the same place
+            bool keptSame = ol != null && nl != null && ol.BodyAddr == nl.BodyAddr &&
+                Enumerable.Range(PFile.Base + (0x407D - PFile.Base), ol.BodyAddr - 0x407D).All(a => p.Mem[a] == np.Mem[a]);
+            if (ol != null && nl != null && keptSame && ol.Body.SequenceEqual(nl.Body))
             {
                 res.Verified = true;
                 res.Notes.Add("Verified: the rebuilt BASIC compiles to exactly the same machine code.");

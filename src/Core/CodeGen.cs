@@ -11,7 +11,12 @@
 //    Numbers:  every numeric expression leaves its result in HL (16-bit signed).
 //              For an operator, the left operand ends up in HL and the right in DE.
 //    Strings:  a string value is a "region": HL = address of the first character,
-//              BC = length. Lengths are always 0..255, so B is always 0.
+//              BC = length. Normally lengths are 0..255, so B is 0. A program that
+//              needs longer strings (a literal or DIM'd string over 255 characters, or a
+//              Max string length over 255) is compiled with LongStrings: string variables
+//              and temporary buffers then have a 2-byte length and hold up to StrCap
+//              characters, and the *2 runtime routines (rt_append2, rt_strset2 ...) are
+//              used instead. Programs that don't need it compile exactly as before.
 //
 //  STRING TEMPORARY BUFFERS AND "DEPTH"
 //  ------------------------------------
@@ -152,6 +157,10 @@ namespace ZX81Compiler
         /// V0.9.2 did (they didn't keep DF_CC / S_POSN up to date). Not an option for
         /// users: the decompiler sets it to check a program made by an older version.</summary>
         public bool NoSyncPos;
+        /// <summary>Call machine code with USR as V0.9.2 and earlier did (rt_usr / rt_usrb,
+        /// which don't set A, HL and the flags as the ROM does). Not an option for users:
+        /// the decompiler sets it to check a program made by an older version.</summary>
+        public bool OldUsr;
         /// <summary>The line that chooses line 0 in a listing.</summary>
         public const string CodeLine0Directive = "#CODE_LINE0";
         /// <summary>Is this line the #CODE_LINE0 directive?</summary>
@@ -177,6 +186,13 @@ namespace ZX81Compiler
         readonly Dictionary<string, string> literals = new Dictionary<string, string>();         // string literal contents -> label
         readonly List<KeyValuePair<string, byte[]>> litList = new List<KeyValuePair<string, byte[]>>();  // literals in order of use
         int maxDepth = -1;       // highest temporary string buffer number used (-1 = none)
+        /// <summary>Strings of more than 255 characters are used: 2-byte lengths and the *2
+        /// runtime routines (worked out in Generate).</summary>
+        public bool LongStrings;
+        /// <summary>Capacity of ordinary string variables and temporary buffers: MaxString,
+        /// or with LongStrings the larger of MaxString and (the longest literal or DIM'd
+        /// string + 255).</summary>
+        public int StrCap;
         /// <summary>True if the program uses the ROM's calculator or workspace (floating
         /// point, VAL, SAVE, LOAD). Then rt_finit runs at the start, and Compiler.cs leaves
         /// extra room above E_LINE for the calculator stack before the variables.</summary>
@@ -247,14 +263,26 @@ namespace ZX81Compiler
                             Diags.Add(new Diagnostic { IsError = true, BasicLine = ln.Number, Message = "array " + d.Name + (d.IsStr ? "$" : "") + " is DIMensioned twice with different sizes" });
                     }
                     else table[d.Name] = d.Dims;
-                    if (d.IsStr && d.Dims[d.Dims.Count - 1] > 255)
-                        Diags.Add(new Diagnostic { IsError = true, BasicLine = ln.Number, Message = "string lengths over 255 are not supported" });
+                    if (d.IsStr && d.Dims[d.Dims.Count - 1] > 16384)
+                        Diags.Add(new Diagnostic { IsError = true, BasicLine = ln.Number, Message = "string lengths over 16384 are not supported" });
                 }
             }
 
             // Program entry (address 16514): remember SP so STOP can get back to BASIC,
             // check there's enough memory, clear the variables and the screen.
             Asm.Comment("Compiled ZX81 BASIC program");
+            // strings longer than 255 characters anywhere? Then use 2-byte lengths throughout
+            int maxLit = 0, maxDimStr = 0;
+            foreach (var ln in prog)
+                for (Stmt st = ln.Stmt; st != null; st = (st is IfStmt) ? ((IfStmt)st).Then : null)
+                    foreach (var e in StmtExprs(st)) maxLit = Math.Max(maxLit, LongestLiteral(e));
+            foreach (var kv in strArr) maxDimStr = Math.Max(maxDimStr, kv.Value[kv.Value.Count - 1]);
+            LongStrings = opt.MaxString > 255 || maxLit > 255 || maxDimStr > 255;
+            // capacity: the longest literal or DIM'd string plus 255, so joining something to
+            // it still fits (a ZX81 string can grow as long as memory allows), or the Max
+            // string length if that is more
+            StrCap = LongStrings ? Math.Max(opt.MaxString, Math.Max(maxLit, maxDimStr) + 255) : opt.MaxString;
+            if (LongStrings) Asm.Line("STRCAP EQU " + StrCap);
             Lbl("start");
             Op("LD (ENTRYSP),SP");
             Call(opt.Ram > 16 ? "rt_memcheckx" : "rt_memcheck");   // is there room / RAM for the variables?
@@ -330,7 +358,7 @@ namespace ZX81Compiler
             foreach (var c in strDyn)
             {
                 Asm.Line("S_" + c + " EQU BSS+" + off);
-                off += 1 + opt.MaxString;                          // length byte + text
+                off += LongStrings ? 2 + StrCap : 1 + opt.MaxString;   // length (1 or 2 bytes) + text
             }
             foreach (var kv in strArr)
             {
@@ -340,7 +368,7 @@ namespace ZX81Compiler
             for (int d = 0; d <= maxDepth; d++)
             {
                 Asm.Line("T_" + d + " EQU BSS+" + off);
-                off += 256;
+                off += LongStrings ? 2 + StrCap : 256;
             }
             off += 1;   // spare byte, so the area after VARSTART is never empty (rt_clear needs >= 1)
             BssSize = off;
@@ -677,6 +705,7 @@ namespace ZX81Compiler
                 UseStr(c);
                 if (fromInput) Call("rt_input"); else GenStrRegion(value, 0);
                 Op("LD DE,S_" + c);
+                if (LongStrings) { Call("rt_strset2"); return; }   // capacity StrCap (STRCAP)
                 Op("LD A," + opt.MaxString);
                 Call("rt_strset");
                 return;
@@ -685,6 +714,15 @@ namespace ZX81Compiler
             // copies the new text in, cutting it short or padding it with spaces to fit.
             CheckAssignable(target);
             GenStrRegion(target, 0);          // where it goes: HL, C
+            if (LongStrings)
+            {
+                Op("PUSH BC");                    // destination length
+                Op("PUSH HL");                    // destination address
+                if (fromInput) Call("rt_input"); else GenStrRegion(value, 0);   // source: HL, BC
+                Op("POP DE");                     // DE = destination address (its length stays on the stack)
+                Call("rt_strput2");
+                return;
+            }
             Op("PUSH HL");
             Op("PUSH BC");
             if (fromInput) Call("rt_input"); else GenStrRegion(value, 0);   // what goes there
@@ -751,7 +789,9 @@ namespace ZX81Compiler
         {
             if (e is NumLit) { Op("LD HL," + ((NumLit)e).Value); return; }
             if (e is FloatLit) { Op("LD HL," + RoundConst((FloatLit)e)); return; }
-            if (FloatCtx(e))
+            // (USR is worked out here even where it counts as a calculator value: GenFloat
+            // calls GenNum for it, then pushes the result unsigned)
+            if (FloatCtx(e) && !FloatMath.IsUsr(e))
             {
                 // a float island (or anything, in full floating point): work it out with
                 // the ROM calculator, then round it
@@ -890,7 +930,9 @@ namespace ZX81Compiler
         bool FloatCtx(Expr e)
         {
             if (!full) return FloatMath.IsFloat(e);
-            return e != null && e.Type == VT.Num && !FloatMath.WholeByNature(e);
+            // USR gives 0..65535: on the calculator (pushed unsigned), not as a signed whole
+            // number, so PRINT USR n and comparisons are right above 32767 (V0.9.3)
+            return e != null && e.Type == VT.Num && (!FloatMath.WholeByNature(e) || (FloatMath.IsUsr(e) && !opt.OldUsr));
         }
 
         /// <summary>One ROM calculator operation on the top of the calculator stack.</summary>
@@ -1043,7 +1085,7 @@ namespace ZX81Compiler
         }
 
         /// <summary>All the expressions directly inside a statement.</summary>
-        static IEnumerable<Expr> StmtExprs(Stmt s)
+        internal static IEnumerable<Expr> StmtExprs(Stmt s)
         {
             var list = new List<Expr>();
             if (s is PrintStmt) foreach (var it in ((PrintStmt)s).Items) { list.Add(it.A); list.Add(it.B); }
@@ -1059,6 +1101,21 @@ namespace ZX81Compiler
             else if (s is RunStmt) list.Add(((RunStmt)s).N);
             else if (s is TapeStmt) list.Add(((TapeStmt)s).Name);
             return list.Where(x => x != null);
+        }
+
+        /// <summary>The length of the longest string literal in an expression.</summary>
+        static int LongestLiteral(Expr e)
+        {
+            if (e == null) return 0;
+            var sl = e as StrLit; if (sl != null) return sl.Codes.Length;
+            var b = e as Binary; if (b != null) return Math.Max(LongestLiteral(b.L), LongestLiteral(b.R));
+            var u = e as Unary; if (u != null) return LongestLiteral(u.A);
+            var f = e as Func; if (f != null) return LongestLiteral(f.Arg);
+            var r = e as RndN; if (r != null) return LongestLiteral(r.N);
+            var a = e as NumArr; if (a != null) return a.Index.Select(LongestLiteral).DefaultIfEmpty(0).Max();
+            var sv = e as StrVar; if (sv != null) return sv.Args.Select(x => Math.Max(LongestLiteral(x.From), LongestLiteral(x.To))).DefaultIfEmpty(0).Max();
+            var se = e as SliceExpr; if (se != null) return Math.Max(LongestLiteral(se.Base), Math.Max(LongestLiteral(se.Arg.From), LongestLiteral(se.Arg.To)));
+            return 0;
         }
 
         /// <summary>Does the expression (or anything inside it) use floating point?</summary>
@@ -1088,9 +1145,15 @@ namespace ZX81Compiler
                 // so reading the screen through them works as on a ZX81
                 case "PEEK": SyncPos(); GenNum(fn.Arg, f); Op("LD L,(HL)"); Op("LD H,0"); return;
                 // USR: call the machine code; like the ZX81, the result is whatever is in BC
-                case "USR": SyncPos(); GenNum(fn.Arg, f); Call(full ? "rt_usrb" : "rt_usr"); Op("LD H,B"); Op("LD L,C"); return;
-                case "CODE": GenStrRegion(fn.Arg, f); Call("rt_code"); return;
-                case "LEN": GenStrRegion(fn.Arg, f); Op("LD L,C"); Op("LD H,0"); return;   // length is in C
+                // USR starts the machine code as the ROM does (rt_usrz); OldUsr (only for the
+                // decompiler, checking a program from V0.9.2 or earlier) uses the old routines
+                case "USR": SyncPos(); GenNum(fn.Arg, f); Call(opt.OldUsr ? (full ? "rt_usrb" : "rt_usr") : "rt_usrz"); Op("LD H,B"); Op("LD L,C"); return;
+                case "CODE": GenStrRegion(fn.Arg, f); Call(LongStrings ? "rt_code2" : "rt_code"); return;
+                case "LEN":
+                    GenStrRegion(fn.Arg, f);
+                    Op("LD L,C");
+                    Op(LongStrings ? "LD H,B" : "LD H,0");   // the length is in C (BC with long strings)
+                    return;
             }
             throw Err("internal: function " + fn.Name);   // (VAL and SIN etc. are floating point: see GenFloat)
         }
@@ -1208,6 +1271,15 @@ namespace ZX81Compiler
         void GenStrCmp(Expr l, Expr r, int f)
         {
             GenStrRegion(l, f);
+            if (LongStrings)
+            {
+                Op("PUSH BC");     // left length
+                Op("PUSH HL");     // left address
+                GenStrRegion(r, f + 1);
+                Op("POP DE");      // DE = left address (its length stays on the stack)
+                Call("rt_strcmp2");
+                return;
+            }
             Op("PUSH HL");
             Op("PUSH BC");
             GenStrRegion(r, f + 1);
@@ -1239,7 +1311,7 @@ namespace ZX81Compiler
             if (e is StrLit)
             {
                 var s = (StrLit)e;
-                if (s.Codes.Length > 255) throw Err("string literal longer than 255 characters");
+                // (a literal over 255 characters switches on LongStrings, so it always fits)
                 Op("LD HL," + Literal(s.Codes));
                 Op("LD BC," + s.Codes.Length);
                 return;
@@ -1256,11 +1328,10 @@ namespace ZX81Compiler
             if (f > 12) throw Err("string expression too complicated");
             Op("LD HL,T_" + f);
             Op("LD (HL),0");               // start with an empty string
+            if (LongStrings) { Op("INC HL"); Op("LD (HL),0"); }   // (a 2-byte length)
             GenAppend(e, f, f + 1);        // add the parts; anything nested uses f+1
-            Op("LD HL,T_" + f);            // the result: HL = text, C = length
-            Op("LD C,(HL)");
-            Op("LD B,0");
-            Op("INC HL");
+            Op("LD HL,T_" + f);            // the result: HL = text, BC = length
+            LoadLength();
         }
 
         /// <summary>Add the value of string expression e to the end of temporary buffer T_t.
@@ -1299,7 +1370,7 @@ namespace ZX81Compiler
                 GenNum(fn.Arg, f);
                 Op("LD A,L");
                 Op("LD DE,T_" + t);
-                Call("rt_appchr");
+                Call(LongStrings ? "rt_appchr2" : "rt_appchr");
                 return;
             }
             if (fn != null && fn.Name == "STR$" && FloatCtx(fn.Arg))
@@ -1309,7 +1380,7 @@ namespace ZX81Compiler
                 Calc("STR$");
                 Call("rt_fstr");       // HL, BC = the text (in the ROM's workspace)
                 Op("LD DE,T_" + t);
-                Call("rt_append");
+                Call(Append);
                 Call("rt_freset");     // give the workspace back
                 return;
             }
@@ -1318,7 +1389,7 @@ namespace ZX81Compiler
                 GenNum(fn.Arg, f);
                 Call("rt_numstr");     // number -> digits (HL, BC)
                 Op("LD DE,T_" + t);
-                Call("rt_append");
+                Call(Append);
                 return;
             }
             if (e is Inkey)
@@ -1326,14 +1397,27 @@ namespace ZX81Compiler
                 // rt_inkey sets carry if a key is down; only then add the character
                 Call("rt_inkey");
                 Op("LD DE,T_" + t);
-                Use("rt_appchr");
-                Op("CALL C,rt_appchr");
+                string ac = LongStrings ? "rt_appchr2" : "rt_appchr";
+                Use(ac);
+                Op("CALL C," + ac);
                 return;
             }
             // anything else: get its region, then copy it in
             GenStrRegion(e, f);
             Op("LD DE,T_" + t);
-            Call("rt_append");
+            Call(Append);
+        }
+
+        /// <summary>The routine that appends a region to a temporary buffer.</summary>
+        string Append { get { return LongStrings ? "rt_append2" : "rt_append"; } }
+
+        /// <summary>HL points at a string's length (S_x or T_n): HL = its text, BC = its length.</summary>
+        void LoadLength()
+        {
+            Op("LD C,(HL)");
+            if (LongStrings) { Op("INC HL"); Op("LD B,(HL)"); }   // 2-byte length
+            else Op("LD B,0");
+            Op("INC HL");
         }
 
         /// <summary>Slice a string: X(from TO to). The from/to values are pushed first,
@@ -1359,7 +1443,7 @@ namespace ZX81Compiler
             baseGen();
             Op("POP DE");             // DE = to
             Op("EX (SP),HL");         // HL = from, and the string address goes on the stack
-            Call("rt_slice");
+            Call(LongStrings ? "rt_slice2" : "rt_slice");
         }
 
         /// <summary>String variable reference. What the brackets mean depends on the kind:
@@ -1376,7 +1460,7 @@ namespace ZX81Compiler
                 Action baseGen;
                 if (kind == 0)
                     // ordinary: S_x holds a length byte then the text
-                    baseGen = () => { Op("LD HL,S_" + v.Name); Op("LD C,(HL)"); Op("LD B,0"); Op("INC HL"); };
+                    baseGen = () => { Op("LD HL,S_" + v.Name); LoadLength(); };
                 else
                 {
                     // fixed length: always n characters

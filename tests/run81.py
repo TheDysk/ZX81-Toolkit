@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run a compiled ZX81 .p on a Z80 emulator and print the screen.
 usage: run81.py file.p [--basic] [--keys "frame:char,frame:char,..."] [--frames N] [--break F] [--snap f1,f2]
-                       [--rom zx81.rom | --stub] [--expect saved.txt] [--ramtop ADDR] [--hw16 | --hw32]
+                       [--rom zx81.rom | --stub] [--expect saved.txt] [--ramtop ADDR] [--hw16 | --hw32] [--entry N]
 --expect compares the screen, printer output and events with a saved run (tests/expected).
 --ramtop ADDR (hex, e.g. C000) sets RAMTOP and puts the stack just below it, as after
 POKE RAMTOP + NEW on a machine with a 32K/64K RAM pack (default 8000).
@@ -11,6 +11,8 @@ to test the start-up RAM check of programs compiled for 32K/64K. --hw32 is a 32K
 RAM up to BFFFh, with C000h-FFFFh the same memory as 4000h-7FFFh.
 --basic runs the program as BASIC in the ROM's own interpreter (needs the real ROM) instead
 of calling the machine code at 16514, e.g. to compare a compiled program with the original.
+A compiled program starts where its auto-run line says, as on a ZX81 (RAND USR n: 16514, or
+the address after any machine code lines kept from the listing); --entry N starts at N.
 Keys: char is a ZX81 key char (A-Z 0-9 space), NL = newline, RUB = rubout. Each press lasts 5 frames.
 
 ROM: with the real ZX81 ROM (--rom file, or tests/zx81.rom, or $ZX81_ROM) the ROM's own
@@ -71,8 +73,23 @@ def find_rom(path=None):
         if p and os.path.exists(p): return open(p, 'rb').read()
     return None
 
+def start_address(mem):
+    """Where the program starts: as a ZX81 does after LOAD, the line NXTLIN points at
+    (the auto-run line). If that line is RAND USR n (a compiled program: 10 RAND USR
+    16514, or another address when machine code lines are kept), n; otherwise 16514."""
+    nxt = mem[0x4029] | mem[0x402A] << 8
+    if 0x407D <= nxt < 0x8000 and mem[nxt + 4] == 0xF9 and mem[nxt + 5] == 0xD4:   # RAND USR
+        a = nxt + 6
+        while mem[a] != 0x7E and mem[a] != 0x76: a += 1
+        if mem[a] == 0x7E:
+            e, m1, m2 = mem[a + 1], mem[a + 2], mem[a + 3]
+            if 0x81 <= e <= 0x90:
+                mant = ((m1 | 0x80) << 8) | m2
+                return mant >> (16 - (e - 0x80))
+    return 16514
+
 def run(pfile, keys=(), frames=3000, quiet=False, breakframe=None, snaps=(), rom=None, stub=False, expect=None,
-        ramtop=0x8000, hw16=False, hw32=False, basic=False):
+        ramtop=0x8000, hw16=False, hw32=False, basic=False, entry=None):
     data = open(pfile, 'rb').read()
     m = z80.Z80Machine()
     mem = m.memory
@@ -100,7 +117,7 @@ def run(pfile, keys=(), frames=3000, quiet=False, breakframe=None, snaps=(), rom
     m.iy = 0x4000
     w16(ramtop - 0x12, 0x3FF8)                  # return address of RAND USR
     m.sp = ramtop - 0x12
-    m.pc = 16514
+    m.pc = entry if entry is not None else start_address(mem)
     if basic:
         # run the program as BASIC, in the ROM's interpreter (from its first line), to
         # compare with the compiled version: enter the ROM where it starts the next line
@@ -239,7 +256,10 @@ if __name__ == '__main__':
         i = args.index('--rom'); rom = args[i + 1]; del args[i:i + 2]
     if '--stub' in args:
         args.remove('--stub'); stub = True
+    entry = None
+    if '--entry' in args:
+        i = args.index('--entry'); entry = int(args[i + 1], 0); del args[i:i + 2]
     expect = None
     if '--expect' in args:
         i = args.index('--expect'); expect = args[i + 1]; del args[i:i + 2]
-    run(args[0], keys, frames, breakframe=brk, snaps=snaps, rom=rom, stub=stub, expect=expect, ramtop=ramtop, hw16=hw16, hw32=hw32, basic=basic)
+    run(args[0], keys, frames, breakframe=brk, snaps=snaps, rom=rom, stub=stub, expect=expect, ramtop=ramtop, hw16=hw16, hw32=hw32, basic=basic, entry=entry)

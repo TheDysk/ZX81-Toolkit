@@ -504,6 +504,23 @@ rt_usrb:
     LD C,L
     JP (HL)
 ");
+            C("rt_usrz", "", @"
+; USR n (V0.9.3 on, every number mode): start the machine code exactly as the ZX81's
+; own USR does - BC = n, A = the low byte of n, flags 54h (carry clear), HL = 1520h
+; (STACK-BC) - so code that depends on them (an ADC before anything sets the carry,
+; say) works as it does in BASIC. Its RET comes back to the compiled program.
+rt_usrz:
+    LD B,H
+    LD C,L
+    LD A,L
+    LD H,A
+    LD L,54h
+    PUSH HL
+    POP AF                  ; A = low byte of n, F = 54h
+    LD HL,1520h
+    PUSH BC
+    RET                     ; jump to n
+");
             // ---------------- random numbers ----------------
             C("rt_rnd16", "", @"
 rt_rnd16:               ; xorshift16, HL = next random
@@ -1771,6 +1788,232 @@ sc_gt:
     LD HL,1
     RET
 ");
+            // ---------------- long strings (V0.9.3) ----------------
+            // Used instead of the routines above only when a program needs strings of more
+            // than 255 characters (CodeGen.LongStrings): string variables and the
+            // temporary buffers then have a 2-byte length (low byte first) and hold up to
+            // STRCAP characters. Programs that don't need them compile as before.
+            C("rt_append2", "", @"
+rt_appchr2:             ; append character A to long temp string at DE
+    LD HL,CHARBUF
+    LD (HL),A
+    LD BC,1
+rt_append2:             ; append BC bytes from HL to long temp string at DE (2-byte length)
+; The result is cut short at STRCAP characters.
+    LD A,B
+    OR C
+    RET Z
+    PUSH HL                 ; source
+    EX DE,HL                ; HL = buffer
+    LD E,(HL)
+    INC HL
+    LD D,(HL)               ; DE = current length, HL = buffer + 1
+    PUSH HL
+    PUSH DE
+ap2_cap:
+    LD HL,STRCAP
+    OR A
+    SBC HL,DE               ; HL = room left
+    OR A
+    SBC HL,BC
+    JR NC,ap2_fit
+    ADD HL,BC               ; not enough room: copy only what fits
+    LD B,H
+    LD C,L
+ap2_fit:
+    POP DE                  ; DE = old length
+    POP HL                  ; HL = buffer + 1
+    PUSH HL
+    PUSH DE
+    EX DE,HL
+    ADD HL,BC               ; HL = new length
+    EX DE,HL                ; DE = new length, HL = buffer + 1
+    LD (HL),D
+    DEC HL
+    LD (HL),E               ; store it
+    POP DE                  ; DE = old length
+    POP HL
+    INC HL                  ; HL = start of the text
+    ADD HL,DE               ; just after the old text
+    EX DE,HL                ; DE = where the new text goes
+    POP HL                  ; HL = source
+    LD A,B
+    OR C
+    RET Z
+    LDIR
+    RET
+");
+            C("rt_strset2", "", @"
+rt_strset2:             ; long string var at DE = BC bytes at HL, cut short at STRCAP
+    PUSH HL
+ss2_cap:
+    LD HL,STRCAP
+    OR A
+    SBC HL,BC
+    JR NC,ss2_ok
+    LD BC,STRCAP
+ss2_ok:
+    POP HL
+    EX DE,HL
+    LD (HL),C               ; new length, low byte first
+    INC HL
+    LD (HL),B
+    INC HL
+    EX DE,HL
+    LD A,B
+    OR C
+    RET Z
+    LDIR                    ; copy forwards (safe for A$=A$(2 TO ))
+    RET
+");
+            C("rt_strput2", "rt_memmove", @"
+rt_strput2:             ; fixed-length assign, long: dest DE, its length on the stack
+;                         <- source HL, length BC; cut short or padded with spaces
+    PUSH HL                 ; stack: source, return, dest length
+    LD HL,4
+    ADD HL,SP
+    LD A,(HL)
+    INC HL
+    LD H,(HL)
+    LD L,A                  ; HL = dest length
+    OR A
+    SBC HL,BC               ; HL = spaces needed
+    JR NC,sp2_ok
+    ADD HL,BC               ; source too long: copy only the dest length
+    LD B,H
+    LD C,L
+    LD HL,0                 ; and no spaces
+sp2_ok:
+    EX (SP),HL              ; HL = source, stack: spaces, return, dest length
+    PUSH DE
+    PUSH BC
+    CALL rt_memmove
+    POP BC
+    POP HL
+    ADD HL,BC               ; HL = end of the copied part
+    POP BC                  ; BC = spaces
+sp2_pad:
+    LD A,B
+    OR C
+    JR Z,sp2_done
+    LD (HL),0
+    INC HL
+    DEC BC
+    JR sp2_pad
+sp2_done:
+    POP HL                  ; return address
+    POP DE                  ; drop the dest length
+    JP (HL)
+");
+            C("rt_slice2", "", @"
+rt_slice2:              ; HL = from, DE = to, BC = length, string address on stack -> HL,BC
+; As rt_slice, for strings of any length.
+    LD (SL_FROM),HL
+    POP HL                  ; return address
+    EX (SP),HL              ; swap with the string address under it
+    PUSH HL                 ; stack: string address, return address
+    BIT 7,D
+    JR NZ,sl2_empty         ; TO negative
+    LD H,B
+    LD L,C
+    OR A
+    SBC HL,DE
+    JR NC,sl2_tok
+    LD D,B
+    LD E,C                  ; TO past the end: use the length
+sl2_tok:
+    LD HL,(SL_FROM)
+    BIT 7,H
+    JR NZ,sl2_f1
+    LD A,H
+    OR L
+    JR NZ,sl2_fok
+sl2_f1:
+    LD HL,1                 ; FROM < 1: use 1
+sl2_fok:
+    EX DE,HL                ; HL = TO, DE = FROM
+    OR A
+    SBC HL,DE               ; TO - FROM
+    JR C,sl2_empty
+    INC HL
+    LD B,H
+    LD C,L                  ; BC = TO - FROM + 1
+    DEC DE
+    POP HL
+    ADD HL,DE               ; HL = address + FROM - 1
+    RET
+sl2_empty:
+    POP HL
+    LD BC,0
+    RET
+");
+            C("rt_strcmp2", "", @"
+rt_strcmp2:             ; compare DE (length on the stack) with HL,BC -> HL = -1, 0, 1
+; As rt_strcmp, for strings of any length.
+    PUSH HL                 ; stack: right address, return, left length
+    LD HL,4
+    ADD HL,SP
+    LD A,(HL)
+    INC HL
+    LD H,(HL)
+    LD L,A                  ; HL = left length
+    EX (SP),HL              ; HL = right address, stack: left length left
+sc2_lp:
+    EX (SP),HL              ; HL = left length left, stack: right pointer
+    LD A,H
+    OR L
+    JR Z,sc2_le             ; left finished
+    LD A,B
+    OR C
+    JR Z,sc2_gt0            ; right finished first: left is bigger
+    DEC HL
+    EX (SP),HL              ; HL = right pointer
+    LD A,(DE)
+    CP (HL)
+    JR C,sc2_lt
+    JR NZ,sc2_gt
+    INC DE
+    INC HL
+    DEC BC
+    JR sc2_lp
+sc2_le:
+    POP HL
+    LD A,B
+    OR C
+    JR NZ,sc2_lt1           ; left is shorter
+    LD HL,0                 ; equal
+    JR sc2_ret
+sc2_gt0:
+    POP HL
+    JR sc2_gt1
+sc2_lt:
+    POP HL
+sc2_lt1:
+    LD HL,0FFFFh
+    JR sc2_ret
+sc2_gt:
+    POP HL
+sc2_gt1:
+    LD HL,1
+sc2_ret:
+    POP DE                  ; return address
+    POP BC                  ; drop the left length
+    PUSH DE
+    RET
+");
+            C("rt_code2", "", @"
+rt_code2:               ; HL = CODE of string HL,BC (any length); 0 if empty
+    LD A,B
+    OR C
+    JR Z,cd2_z
+    LD L,(HL)
+    LD H,0
+    RET
+cd2_z:
+    LD H,A
+    LD L,A
+    RET
+");
             // ---------------- control flow ----------------
             // A FOR block is 8 bytes: value, limit, step, loop body address (see CodeGen.GenFor)
             C("rt_forchk", "rt_scmp", @"
@@ -1904,7 +2147,7 @@ gt_fnd:
         {
             {"rt_gt","rt_lt"},{"rt_ge","rt_lt"},{"rt_le","rt_lt"},{"rt_eq","rt_lt"},{"rt_ne","rt_lt"},
             {"rt_or","rt_and"},{"rt_not","rt_and"},{"rt_rand","rt_randomize"},{"rt_newline","rt_prchr"},
-            {"rt_comma","rt_tab"},{"rt_appchr","rt_append"},{"pr_addr","rc_addr"},
+            {"rt_comma","rt_tab"},{"rt_appchr","rt_append"},{"rt_appchr2","rt_append2"},{"pr_addr","rc_addr"},
             {"rt_lnewline","rt_lprchr"},{"rt_lcomma","rt_ltab"}
         };
     }

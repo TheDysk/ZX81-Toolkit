@@ -118,7 +118,7 @@ namespace ZX81Compiler
             cbNumbers.Items.AddRange(NumberModes.Display);    // in NumberMode order
             cbNumbers.SelectedIndex = (int)NumberMode.FullFloat;
             var lbl = new Label { Text = "Max string length:", AutoSize = true, Padding = new Padding(10, 4, 0, 0) };
-            numMaxStr = new NumericUpDown { Minimum = 1, Maximum = 255, Value = 255, Width = 55 };
+            numMaxStr = new NumericUpDown { Minimum = 1, Maximum = 4096, Value = 255, Width = 60 };
             var lblRam = new Label { Text = "RAM:", AutoSize = true, Padding = new Padding(10, 4, 0, 0) };
             cbRam = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 60 };
             cbRam.Items.AddRange(new object[] { "1K", "2K", "16K", "32K", "64K" });
@@ -141,7 +141,7 @@ namespace ZX81Compiler
             tips.SetToolTip(cbNumbers, numTip);
             tips.SetToolTip(lblNum, numTip);
             tips.AutoPopDelay = 30000;
-            tips.SetToolTip(numMaxStr, "Room reserved for each ordinary string variable (A$..Z$). Lower it if you run out of memory.");
+            tips.SetToolTip(numMaxStr, "Room reserved for each ordinary string variable (A$..Z$). Lower it if you run out of memory.\nOver 255 (or a string over 255 characters in the listing) uses long strings: they can then hold the longest string in the listing plus 255 characters, or this many if more.");
             tips.SetToolTip(cbRam, "The RAM the program is for. Compiled programs need 16K or more; with 32K or 64K the variables go above 32K (8000h), giving 16K or 32K for variables, arrays and strings. The code itself must still fit below 32K.\n1K and 2K (an unexpanded ZX81) are for BASIC only output.");
             string outTip = "Machine code (compiled): the listing is compiled to fast Z80 machine code (the usual choice).\n" +
                 "BASIC only (not compiled): the listing goes into the .p file as ordinary ZX81 BASIC, as if typed in, and the ZX81's own BASIC runs it. " +
@@ -335,7 +335,15 @@ namespace ZX81Compiler
         {
             messages.Items.Clear();
             Cursor = Cursors.WaitCursor;
-            try { return Compiler.Compile(editor.Text, GetOptions()); }
+            try
+            {
+                var r = Compiler.Compile(editor.Text, GetOptions());
+                // the listing has its own machine code in a REM line, kept where it is: the
+                // compiled code then goes after it, so line 0 isn't possible (the compiler
+                // has said so in a message); untick the box to match
+                if (r.KeptBytes > 0 && chkLine0.Checked) chkLine0.Checked = false;
+                return r;
+            }
             catch (Exception ex)
             {
                 var r = new CompileResult();
@@ -526,6 +534,15 @@ Line 1 :: The default. An ordinary line: it can be listed, and edited or deleted
 Line 0 :: Tick Machine code in line 0 (or use --line0, or a #CODE_LINE0 line in the listing). A ZX81 won't bring line 0 down to the edit line, so the code can't be damaged by mistake; but it can't be deleted on the ZX81 either, only with NEW. This was a common way of protecting machine code.
 The code is at 16514 either way, so the program runs exactly the same. The decompiler and the .P Toolkit say which line the code is in, and the decompiler puts a #CODE_LINE0 line in the BASIC it rebuilds when the code was in line 0, so it compiles the same way again.
 
+# Listings with their own machine code
+Many games keep machine code in a REM in line 1 and call it with USR 16514. The compiler sees this by itself: a REM holding bytes that can't be typed (Z80 instructions), or one that a fixed USR, PEEK or POKE address points into, is machine code.
+- That line, and every line before it, is kept exactly as written, at the same address, so USR 16514 still reaches the same code.
+- The compiled code goes in the next line, and the start line's RAND USR gets its new address automatically (shown in the summary). Nothing in the listing needs changing.
+- Machine code in line 0 is turned off for such a listing (the box is unticked), because the kept code needs its own line numbers.
+- USR hands machine code the same registers as ZX81 BASIC (BC the address, A its low byte, HL 1520h, carry clear). In full floating point USR gives 0 to 65535.
+- Warnings: USR into the program when no machine code was found, USR past the kept lines, or machine code that reads the BASIC variables (VARS, E_LINE, CH_ADD, PPC), which a compiled program keeps in its own format.
+Machine code is written in the listing as \hh codes (1 REM \2A\0C\40\C9), as the decompiler writes it. A whole line written as \hh codes is read as the BASIC it holds.
+
 # Compile & Run
 Build > Compile & Run (Ctrl+F5, or --run on the command line) saves the .p file and starts an emulator with it. Set the emulator up with Options > Configure Emulator...: the program to run and its arguments, where {file} is replaced by the .p file. The settings are kept in ZX81Toolkit.ini next to the programs (or in %APPDATA%\ZX81Toolkit).
 
@@ -542,7 +559,7 @@ The machine code and the screen stay below 32K, because a ZX81 can only run code
 - With float islands or integer only, maths outside floating point is whole-number: 7/2 = 3 and 2**-1 = 0 (write 7/2.0 to get 3.5), variables hold whole numbers (LET X=2.5 stores 3), and RND*n gives a fast whole number from 0 to n-1, so the usual INT (RND*6)+1 works as expected. Full floating point has none of these differences.
 - Variables start at 0 (no 'variable not found' error).
 - DIM sizes must be constant numbers. Arrays are not bounds checked.
-- Ordinary string variables hold up to 'Max string length' characters (default 255). DIM A$(n) gives a fixed-length string and DIM A$(n,m) an array of n strings of m characters, as on the ZX81.
+- Ordinary string variables hold up to 'Max string length' characters (default 255). A string in quotes or a DIM'd string longer than 255, or Max string length above 255 (up to 4096), switches on long strings: every string variable then holds the longest string plus 255 more characters (or Max string length if larger), and uses that much memory. DIM A$(n) gives a fixed-length string and DIM A$(n,m) an array of n strings of m characters, as on the ZX81.
 - Printing past the bottom of the screen scrolls instead of stopping with error 5.
 - Only one statement per line, as on the ZX81.
 - INPUT accepts a number or text typed on the bottom line; NEWLINE ends it and RUBOUT (SHIFT 0) deletes.

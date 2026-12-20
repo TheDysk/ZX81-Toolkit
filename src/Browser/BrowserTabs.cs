@@ -79,6 +79,10 @@ namespace ZX81Compiler
                         (rec.Options.Numbers == NumberMode.FullFloat ? " - each numeric variable is 5 bytes." : " - each numeric variable is 2 bytes.");
                 if (rec.CodeLine >= 0)
                     needs += " Machine code in line " + rec.CodeLine + (rec.CodeLine == 0 ? " (the ZX81 won't let it be edited)." : " (an ordinary line: editing it on the ZX81 would damage the code).");
+                if (rec.KeptLines.Count > 0)
+                    needs += " Line" + (rec.KeptLines.Count == 1 ? " " : "s ") + string.Join(", ", rec.KeptLines) + " before it hold" + (rec.KeptLines.Count == 1 ? "s" : "") +
+                        " the original program's own machine code, kept where it was so its USR calls still work.";
+                if (rec.LongStrings) needs += " Strings can be up to " + rec.Options.MaxString + " characters (long strings).";
             }
             foreach (var e in ca.Entries) if (!e.InFile && e.Address >= 0x4000) { needs += " Calls machine code at " + e.Address + " outside the file."; break; }
             facts.AppendLine(needs);

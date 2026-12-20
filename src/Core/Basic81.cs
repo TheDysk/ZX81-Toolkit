@@ -184,6 +184,34 @@ namespace ZX81Compiler
             return lt;
         }
 
+        /// <summary>A listing line written entirely as \hh byte codes after its number, as the
+        /// decompiler writes a line whose bytes can't be typed exactly (City Bomber's
+        /// PRINT with two spaces after the closing quote, say).</summary>
+        static readonly System.Text.RegularExpressions.Regex EscapedLine = new System.Text.RegularExpressions.Regex(@"^(\s*\d+\s+)((?:\\[0-9A-Fa-f]{2})+)\s*$");
+
+        /// <summary>The listing with every line written entirely as \hh byte codes turned
+        /// back into ordinary BASIC text (the bytes are BASIC tokens), one line for one, so
+        /// the compiler can read it. Other lines are left as they are.</summary>
+        public static string DecodeEscapedLines(string text)
+        {
+            if (text.IndexOf('\\') < 0) return text;
+            var lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+            bool changed = false;
+            for (int i = 0; i < lines.Length; i++)
+            {
+                var m = EscapedLine.Match(lines[i]);
+                if (!m.Success) continue;
+                var bytes = new List<byte>();
+                string hex = m.Groups[2].Value;
+                for (int k = 0; k < hex.Length; k += 3) bytes.Add(Convert.ToByte(hex.Substring(k + 1, 2), 16));
+                if (bytes[bytes.Count - 1] != 0x76) bytes.Add(0x76);
+                string t = DetokenizeInner(bytes.ToArray(), new DetokOptions { Style = ListStyle.Exact }, false).Text;
+                lines[i] = m.Groups[1].Value + t.TrimEnd();
+                changed = true;
+            }
+            return changed ? string.Join("\n", lines) : text;
+        }
+
         /// <summary>Where the hidden numbers are in a line: the offset of each 7Eh marker in
         /// the body (the 5 bytes of the number follow it), in the same order as the
         /// {=value} annotations Detokenize writes. Strings and REM text are skipped.</summary>

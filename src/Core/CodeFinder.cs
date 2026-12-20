@@ -56,10 +56,14 @@ namespace ZX81Compiler
 
     public static class CodeFinder
     {
-        public static CodeAnalysis Analyze(PFile p, ControlFile ctl = null)
+        public static CodeAnalysis Analyze(PFile p, ControlFile ctl = null, IEnumerable<int> compiledUsr = null)
         {
             var ca = new CodeAnalysis();
             var vars = p.ReadVariables();
+            // USR calls made by a compiled program (found by Recover in its machine code)
+            if (compiledUsr != null)
+                foreach (int a in compiledUsr)
+                    ca.Entries.Add(new CodeEntry { Address = a, Source = "USR in the compiled program", InFile = a >= PFile.Base && a < p.FileEnd });
 
             // ---- 1. USR calls in the BASIC ----
             foreach (var l in p.Lines)

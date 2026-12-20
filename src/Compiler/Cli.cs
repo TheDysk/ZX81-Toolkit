@@ -22,8 +22,8 @@ using System.Reflection;
 [assembly: AssemblyDescription("Compiles ZX81 BASIC listings to Z80 machine code .p files")]
 [assembly: AssemblyProduct("ZX81 BASIC Toolkit")]
 [assembly: AssemblyCopyright("Copyright (c) Simon Round 2026")]
-[assembly: AssemblyVersion("0.9.2.0")]
-[assembly: AssemblyFileVersion("0.9.2.0")]
+[assembly: AssemblyVersion("0.9.3.0")]
+[assembly: AssemblyFileVersion("0.9.3.0")]
 
 namespace ZX81Compiler
 {
@@ -65,6 +65,9 @@ Machine code line:
   --line0          put the machine code in line 0 (0 REM ...) instead of line 1, the
                    default. A ZX81 won't bring line 0 down to be edited, so the code
                    can't be damaged by mistake. Also chosen by a #CODE_LINE0 line.
+                   Turned off when the listing has its own machine code in a REM
+                   (that line and the lines before it are kept exactly as written,
+                   and the compiled code goes after them).
 
 Other options:
   --ram N          RAM the program is for: 16 (16K, the default), or 32 or 64 for a 32K
@@ -72,7 +75,9 @@ Other options:
   --no-autorun     don't start the program by itself after LOAD
   --no-break       don't check for BREAK (SPACE) at GOTO and NEXT (a little faster)
   --lower-inverse  lower-case letters in strings become inverse video
-  --maxstr N       capacity of ordinary string variables, 1-255 (default 255)
+  --maxstr N       capacity of ordinary string variables, 1-4096 (default 255). Over
+                   255, or a string over 255 characters in the listing, uses long
+                   strings (2-byte lengths; see the README)
   --asm file       also write the generated Z80 assembly listing
   --run            start the emulator set up in " + ToolConfig.FileName + @" with the new .p file
   --emulator path  start this emulator instead (for this run only; implies --run)
@@ -101,7 +106,7 @@ read, 3 compiled but the emulator couldn't be started.
                     case "--no-autorun": opt.Autorun = false; break;
                     case "--no-break": opt.BreakCheck = false; break;
                     case "--lower-inverse": opt.LowerIsInverse = true; break;
-                    case "--maxstr": opt.MaxString = Math.Max(1, Math.Min(255, int.Parse(args[++i]))); break;   // clamp to 1..255
+                    case "--maxstr": opt.MaxString = Math.Max(1, Math.Min(4096, int.Parse(args[++i]))); break;   // clamp to 1..4096
                     case "--ram":
                         opt.Ram = int.Parse(args[++i].TrimEnd(new[] { 'K', 'k' }));
                         if (opt.Ram != 1 && opt.Ram != 2 && opt.Ram != 16 && opt.Ram != 32 && opt.Ram != 64) { outw.WriteLine("--ram must be 16, 32 or 64 (or 1 or 2 with --basic-only)"); return 2; }

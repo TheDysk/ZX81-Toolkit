@@ -83,7 +83,9 @@ namespace ZX81Compiler
             o.Numbers = NumberMode.FullFloat;
             o.BasicOnly = true;
             var check = new List<Diagnostic>();
-            var parsed = Compiler.ParseProgram(text, o, check);
+            // (a line written as \hh byte codes is checked as the BASIC it holds, but its
+            // bytes go into the program exactly as written)
+            var parsed = Compiler.ParseProgram(Basic81.DecodeEscapedLines(text), o, check);
             // keep the errors and "line number used twice"; the parser's other warnings are
             // about compiled programs (LIST does nothing ...), which don't apply here
             foreach (var d in check)

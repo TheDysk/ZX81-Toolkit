@@ -55,7 +55,9 @@ namespace ZX81Compiler
         public bool StrictInt { get { return Numbers == NumberMode.IntegerOnly; } }
         public int MemoryEnd;             // first byte after the variables (0 if the layout wasn't reached)
         public bool BasicOnly;            // BASIC only output (BasicOnly.cs): CodeSize is the BASIC program's size
-        public int CodeLine = 1;          // the line the machine code is in: 1, or 0 with Options.CodeLine0
+        public int CodeLine = 1;          // the line the machine code is in: 1, or 0 with Options.CodeLine0, or after kept lines
+        public int CodeStart = 16514;     // where the compiled code starts (after any kept lines)
+        public int KeptBytes;             // bytes of BASIC lines kept exactly (machine code in REM lines), before the code line
         public bool UsesCalc;             // uses the ROM calculator (extra room after E_LINE)
         /// <summary>Summary shown after a successful compile: several lines (sizes in bytes
         /// and K, where things go, how much memory is left), separated by newlines.</summary>
@@ -66,7 +68,7 @@ namespace ZX81Compiler
     public static class Compiler
     {
         public const int CodeStart = 16514;   // first byte after "1 REM" (or "0 REM")
-        const int ProgStart = 0x407D;           // start of the BASIC program in memory
+        internal const int ProgStart = 0x407D;  // start of the BASIC program in memory
         const int MemoryTop = 0x8000;           // 16K RAM pack: top of RAM; also the top of code and display for any pack
         const int HighVars = 0x8000;            // 32K / 64K packs: where the variables start
         const int StackReserve = 0x200;         // room left below the top of memory for the machine stack
@@ -110,6 +112,10 @@ namespace ZX81Compiler
                 text = Labels.Number(text, true, res.Diagnostics);
                 if (text == null) return res;
             }
+            // the listing as written, for lines kept exactly (machine code in REM lines)
+            string exactText = text;
+            // lines written as \hh byte codes (by the decompiler) become ordinary BASIC text
+            text = Basic81.DecodeEscapedLines(text);
             var lines = ParseProgram(text, opt, res.Diagnostics);
             res.ProgramLines = lines.Count;
             if (res.Diagnostics.Any(d => d.IsError)) return res;
@@ -118,6 +124,12 @@ namespace ZX81Compiler
                 res.Diagnostics.Add(new Diagnostic { IsError = true, BasicLine = -1, Message = "no numbered BASIC lines found" });
                 return res;
             }
+
+            // machine code (or data) in REM lines is kept exactly where it was, and the
+            // compiled program goes after it (KeptLines.cs)
+            var lay = KeptLines.Plan(exactText, lines, opt, res.Diagnostics);
+            if (res.Diagnostics.Any(d => d.IsError)) return res;
+            res.KeptBytes = lay.Kept.Length;
 
             CodeGen gen;
             byte[] code;
@@ -134,15 +146,15 @@ namespace ZX81Compiler
                 gen.Asm.Define("RAMD2", big ? 0x20 : 0x1E);   // 4 or 2
                 // first assembly with a provisional variables address, to find the code size
                 gen.Asm.Define("BSS", 0x6000);
-                code = gen.Asm.Assemble(CodeStart, false);
-                int vars = opt.Ram > 16 ? HighVars : VarsAddress(code.Length, gen.UsesCalc);
+                code = gen.Asm.Assemble(lay.CodeStart, false);
+                int vars = opt.Ram > 16 ? HighVars : VarsAddress(lay, code.Length, gen.UsesCalc);
                 // second assembly with the real address
                 gen.Asm.Symbols.Clear();
                 gen.Asm.Define("RAMD1", big ? 0x22 : 0x1F);
                 gen.Asm.Define("RAMD2", big ? 0x20 : 0x1E);
                 gen.Asm.Define("BSS", vars);
-                code = gen.Asm.Assemble(CodeStart, opt.MakeListing);
-                if (opt.Ram == 16 && VarsAddress(code.Length, gen.UsesCalc) != vars) throw new AsmException("internal: code size changed");
+                code = gen.Asm.Assemble(lay.CodeStart, opt.MakeListing);
+                if (opt.Ram == 16 && VarsAddress(lay, code.Length, gen.UsesCalc) != vars) throw new AsmException("internal: code size changed");
                 res.VarsAddress = vars;
                 res.VarsSize = gen.BssSize;
                 res.CodeSize = code.Length;
@@ -162,18 +174,20 @@ namespace ZX81Compiler
             res.Ram = opt.Ram;
             res.MemoryEnd = end;
             res.UsesCalc = gen.UsesCalc;
-            string err = CheckMemory(opt, res.CodeSize, gen.UsesCalc, end);
+            string err = CheckMemory(opt, lay, res.CodeSize, gen.UsesCalc, end);
             if (err != null)
             {
                 res.Diagnostics.Add(new Diagnostic { IsError = true, BasicLine = -1, Message = err });
                 return res;
             }
 
-            res.PFile = BuildPFile(code, opt.Autorun, opt.CodeLine0);
-            res.CodeLine = opt.CodeLine0 ? 0 : 1;
+            res.PFile = BuildPFile(code, opt.Autorun, lay);
+            res.CodeLine = lay.CodeLine;
+            res.CodeStart = lay.CodeStart;
             res.Success = true;
             res.ProgramLines = lines.Count;
             res.Summary = string.Format("Compiled {0} BASIC lines for a ZX81 with {1}K RAM; numbers: {2}; machine code in line {3}.", lines.Count, opt.Ram, NumberModes.Describe(opt.Numbers), res.CodeLine) + "\n" +
+                (lay.Kept.Length > 0 ? lay.Note + "\n" : "") +
                 SizeLines(res) + "\n" + ".p file: " + Size(res.PFile.Length) + ".";
             return res;
         }
@@ -195,7 +209,7 @@ namespace ZX81Compiler
                 return "BASIC program: " + Size(r.CodeSize) + "; variables at least " + Size(r.VarsSize) + "; " +
                     "memory needed up to about " + r.MemoryEnd + " (" + Size(r.MemoryEnd - 0x4000) + " of RAM, not counting workspace).";
             var sb = new StringBuilder();
-            sb.Append("Machine code: " + Size(r.CodeSize) + " at " + CodeStart + "-" + (CodeStart + r.CodeSize - 1) + ".\n");
+            sb.Append("Machine code: " + Size(r.CodeSize) + " at " + r.CodeStart + "-" + (r.CodeStart + r.CodeSize - 1) + ".\n");
             sb.Append("Variables: " + Size(r.VarsSize) + " at " + r.VarsAddress + "-" + (r.MemoryEnd - 1) + " (made when the program runs; not in the .p file).\n");
             sb.Append(MemoryLine(r));
             return sb.ToString();
@@ -211,7 +225,8 @@ namespace ZX81Compiler
                 return "Memory: " + Size(used) + " of the 16K RAM used (program, screen, workspace and variables); " +
                     (left >= 0 ? "about " + Size(left) + " left." : "too much by " + Size(-left) + ".");
             }
-            int low = VarsAddress(r.CodeSize, r.UsesCalc) - 0x4000;      // below 32K: program, screen and workspace
+            var lay = new KeptLines.Layout { Kept = new byte[r.KeptBytes], CodeStart = r.CodeStart };
+            int low = VarsAddress(lay, r.CodeSize, r.UsesCalc) - 0x4000;      // below 32K: program, screen and workspace
             int top = r.Ram == 32 ? 0xC000 : 0x10000;
             int high = r.MemoryEnd - HighVars, room = top - StackReserve - HighVars;
             return "Memory: below 32K " + Size(low) + " used (program, screen and workspace; about " + Size(Math.Max(0, MemoryTop - StackReserve - low - 0x4000)) +
@@ -282,9 +297,9 @@ namespace ZX81Compiler
         ///  32K/64K: code, display, workspace and the stack below 8000h (the ROM puts the stack
         ///  there unless RAMTOP is raised; code can only run, and the display only be shown,
         ///  below 8000h); the variables from 8000h up to BFFFh (32K) or FFFFh (64K).</summary>
-        static string CheckMemory(Options opt, int codeLength, bool usesCalc, int end)
+        static string CheckMemory(Options opt, KeptLines.Layout lay, int codeLength, bool usesCalc, int end)
         {
-            int low = VarsAddress(codeLength, usesCalc);          // first free byte after the display, edit line and calculator room
+            int low = VarsAddress(lay, codeLength, usesCalc);          // first free byte after the display, edit line and calculator room
             if (opt.Ram == 16)
             {
                 if (end <= MemoryTop - StackReserve) return null;
@@ -302,9 +317,9 @@ namespace ZX81Compiler
             return null;
         }
 
-        static int VarsAddress(int codeLength, bool usesCalc)
+        static int VarsAddress(KeptLines.Layout lay, int codeLength, bool usesCalc)
         {
-            int dfile = ProgStart + (4 + 1 + codeLength + 1) + Line10().Length;   // code line = header + REM + code + 76h
+            int dfile = ProgStart + lay.Kept.Length + (4 + 1 + codeLength + 1) + Line10(lay).Length;   // kept lines + code line (header + REM + code + 76h) + start line
             int varsArea = dfile + 793;   // display file: 76h + 24 x (32 + 76h)
             int eLine = varsArea + 1;     // VARS area is just the 80h end marker
             return eLine + 256 + (usesCalc ? CalcReserve : 0);  // leave room for the edit line and calculator stack
@@ -376,33 +391,37 @@ namespace ZX81Compiler
             return new[] { (byte)(0x80 + bits), (byte)(mant >> 24), (byte)(mant >> 16), (byte)(mant >> 8), (byte)mant };
         }
 
-        /// <summary>The bytes of line 10: RAND USR 16514</summary>
-        static byte[] Line10()
+        /// <summary>The bytes of the start line: 10 RAND USR 16514 (another number and
+        /// address when machine code lines are kept, see KeptLines)</summary>
+        static byte[] Line10(KeptLines.Layout lay)
         {
             var body = new List<byte> { 0xF9, 0xD4 }; // RAND USR
-            foreach (char c in CodeStart.ToString()) body.Add((byte)(0x1C + (c - '0')));   // the digits 1 6 5 1 4
+            foreach (char c in lay.CodeStart.ToString()) body.Add((byte)(0x1C + (c - '0')));   // the digits, e.g. 1 6 5 1 4
             body.Add(0x7E);                            // hidden number follows
-            body.AddRange(ZxNumber(CodeStart));
+            body.AddRange(ZxNumber(lay.CodeStart));
             body.Add(0x76);                            // end of line
-            var line = new List<byte> { 0, 10, (byte)body.Count, (byte)(body.Count >> 8) };   // line number 10, length
+            int n = lay.StartLine;
+            var line = new List<byte> { (byte)(n >> 8), (byte)n, (byte)body.Count, (byte)(body.Count >> 8) };   // line number (10), length
             line.AddRange(body);
             return line.ToArray();
         }
 
         /// <summary>Build the complete .p file around the machine code.
         /// autorun: the program starts by itself after LOAD.
-        /// line0: the code goes in line 0 (which a ZX81 won't let you edit) instead of line 1.</summary>
-        public static byte[] BuildPFile(byte[] code, bool autorun, bool line0 = false)
+        /// lay: any kept lines (machine code in REM lines, exactly as in the listing), the
+        /// number of the code line (1, or 0 when chosen, or after the kept lines) and of the
+        /// start line, and where the code starts.</summary>
+        static byte[] BuildPFile(byte[] code, bool autorun, KeptLines.Layout lay)
         {
-            var prog = new List<byte>();
-            // line 1 (or 0): REM <machine code>. Only the line number differs: the code
-            // starts at 16514 either way.
+            var prog = new List<byte>(lay.Kept);
+            // the code line: REM <machine code>, starting at lay.CodeStart (16514 unless lines are kept)
             int len0 = 1 + code.Length + 1;   // REM token + code + 76h
-            prog.AddRange(new byte[] { 0, (byte)(line0 ? 0 : 1), (byte)len0, (byte)(len0 >> 8), 0xEA });
+            int cl = lay.CodeLine;
+            prog.AddRange(new byte[] { (byte)(cl >> 8), (byte)cl, (byte)len0, (byte)(len0 >> 8), 0xEA });
             prog.AddRange(code);
             prog.Add(0x76);
             int line10Addr = ProgStart + prog.Count;
-            prog.AddRange(Line10());
+            prog.AddRange(Line10(lay));
 
             int dfile = ProgStart + prog.Count;
             // fully expanded display file
