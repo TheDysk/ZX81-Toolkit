@@ -57,6 +57,7 @@ The environment variable `ZX81TOOLKIT_INI` can point at another settings file. (
   - **Float islands:** fast 16-bit whole numbers, with floating point only in the expressions that need it.
   - **Integer only:** whole numbers only. Anything that would need floating point is an error.
 - The machine code (in line 1, or line 0 if you choose) needs nothing but the ZX81 ROM: keyboard, FAST/SLOW, the calculator, the printer and the tape routines.
+- Listings with their own machine code in a `REM` (called with `USR 16514`) compile with that code kept exactly where it was ([details](#listings-with-their-own-machine-code-since-093)), and strings can be longer than 255 characters ([details](#strings-longer-than-255-characters-since-093)).
 - **Compile & Run** (Ctrl+F5) saves the `.p` file and starts the emulator (see [Emulator set-up](#emulator-set-up)).
 - **Labels instead of line numbers:** write `@loop:` and `GOTO @loop`, and leave the numbers out (see [Labels](#labels-instead-of-line-numbers)). **Tools → Renumber Lines** and **Tools → Convert Labels to Line Numbers** tidy a listing up.
 - **Character palette** (**Tools → Character Palette**, F8, or the **Characters** button): every ZX81 character, block graphic and inverse character; click one to type its escape at the cursor.
@@ -100,7 +101,7 @@ zx81c listing.txt [output.p] [--float full|islands|int] [--labels] [--basic-only
 | `--no-autorun` | Don't start automatically after LOAD (type `RUN`) |
 | `--no-break` | Don't stop the program when SPACE (BREAK) is pressed. Use this for games that use SPACE. |
 | `--lower-inverse` | Lower-case letters inside strings become inverse video |
-| `--maxstr N` | Capacity of ordinary string variables, 1–255 (default 255). Lower it if memory runs out. |
+| `--maxstr N` | Capacity of ordinary string variables, 1–4096 (default 255). Over 255 switches on long strings (see [Strings longer than 255 characters](#strings-longer-than-255-characters-since-093)). Lower it if memory runs out. |
 | `--ram 16\|32\|64` | The RAM pack the program is for (default 16). See [RAM packs](#ram-packs-16k-32k-and-64k). In the GUI this is the **RAM** box. With `--basic-only` it can also be `1` or `2`, for a ZX81 without a RAM pack. |
 | `--asm file` | Also write the generated assembly listing |
 | `--run` | After a successful compile, start the emulator set up in `ZX81Toolkit.ini` with the `.p` file. Exit code 3 if it can't be started. |
@@ -263,6 +264,38 @@ Editing line 1 on the ZX81 would rewrite it and damage the code, so leave it alo
 
 The decompiler and the .P Toolkit say which line the code is in. When it was line 0, the decompiler puts a `#CODE_LINE0` line at the top of the BASIC it rebuilds, so that it compiles back into line 0.
 
+### Listings with their own machine code (since 0.9.3)
+
+Many ZX81 games keep a little machine code in a `REM` in line 1 and call it from BASIC with `USR 16514` (to scroll the screen, fill it, or read the keys quickly). The compiler sees this by itself and keeps that machine code working:
+
+- A `REM` line counts as machine code when it holds bytes that can't be typed into a `REM` (codes 43h–7Fh, which are Z80 instructions), or when a fixed `USR`, `PEEK` or `POKE` address in the program falls inside it (data read with `PEEK` is kept too).
+- That line, and every line before it, is **kept exactly as written**, byte for byte and at the same address, so `USR 16514` still reaches the same instructions.
+- The compiled code goes in the next line after them (line 2 if only line 1 is kept), and the start line becomes `RAND USR` *the compiled code's address*, worked out for you (in the summary, for example `Machine code: … at 16618-…`). The program auto-runs as usual.
+- *Machine code in line 0* is turned off for such a listing, with a warning, because the kept machine code needs its own line numbers and addresses. The GUI unticks the box.
+- The summary says which lines were kept and why.
+
+`USR` hands machine code the same registers as the ZX81's BASIC does: BC is the address, A its low byte, HL 1520h, and the carry flag clear. So routines that rely on that (for example ones that start with `ADC HL,DE`) behave the same compiled. In full floating point `USR` returns 0 to 65535, as on the ZX81; in float islands and integer only, values over 32767 wrap round as other whole numbers do.
+
+There are warnings for things that can't be fixed automatically:
+
+- `USR` into the program area when no line holding machine code was found (the compiled code would be called instead);
+- `USR` past the kept lines, into the area where the compiled code now is;
+- machine code that reads the BASIC variables or the program's own lines through VARS, E_LINE, CH_ADD or PPC. A compiled program keeps its variables in its own format, so such code needs changing.
+
+In a listing file, machine code is written as `\hh` codes (`1 REM \2A\0C\40\C9`), as the decompiler and .P Toolkit write it. A whole line written as `\hh` codes, as the decompiler writes lines it can't show as text, is read back as the BASIC it holds.
+
+The decompiler puts kept lines back exactly as they were at the top of the BASIC it rebuilds, traces their machine code from the `USR` calls in the compiled program, and the rebuilt BASIC compiles back to an identical `.p` file.
+
+### Strings longer than 255 characters (since 0.9.3)
+
+On a ZX81 a string can be as long as memory allows. Compiled strings normally hold up to 255 characters, which is quick and small. When a program needs more, the compiler switches to **long strings** for the whole program by itself:
+
+- when a string in quotes is longer than 255 characters (for example a long scrolling message or a map),
+- when a `DIM`'d string is longer than 255 (`DIM A$(2,300)`), or
+- when **Max string length** (`--maxstr`) is set above 255 (up to 4096).
+
+Every string variable can then hold the longest string in quotes (or `DIM`), plus 255 characters to add on to it, or the Max string length if that is larger. Joining, slicing, comparing, `LEN`, `CODE`, `VAL`, `STR$`, `PRINT` and `INPUT` all work on long strings; a string that grows past its capacity is cut short, as with short strings. Each string variable then takes that much memory, so a program with many of them may need **Max string length** lowered, or a 32K RAM pack. Programs that don't need long strings compile exactly as before.
+
 ### BASIC only output (not compiled)
 
 Sometimes you just want to get a listing written on the PC into a ZX81 or an emulator as ordinary BASIC, without compiling it. Choose **BASIC only (not compiled)** in the **Output** box, use `zx81c --basic-only`, or put a line `#BASIC_ONLY` in the listing. The listing then goes into the `.p` file exactly as if it had been typed in on a ZX81, and the ZX81's own BASIC runs it. It can be `LIST`ed, edited and `SAVE`d on the ZX81 like any other program.
@@ -302,7 +335,7 @@ So with `--ram 32` or `--ram 64` (the **RAM** box in the GUI):
 #### Differences from ZX81 BASIC
 
 - **Float islands and integer only** (not full floating point): outside floating point, division truncates (`7/2` is 3, `-7/2` is −3) and `2**-1` is 0 (write `7/2.0` to get 3.5). Variables hold whole numbers. `RND*n` gives a fast whole number from 0 to n−1, so `INT (RND*6)+1` works as expected, and `RND` on its own gives a fraction (0 to 0.99998), but not the ZX81's sequence.
-- **Variables** start at 0 instead of giving "variable not found". Ordinary string variables hold up to 255 characters.
+- **Variables** start at 0 instead of giving "variable not found". String variables hold up to 255 characters, or more when the program needs it (see [long strings](#strings-longer-than-255-characters-since-093)).
 - **DIM:** sizes must be constant numbers. Arrays are not bounds checked.
 - **Screen:** printing below line 21 scrolls instead of stopping with error 5. `PRINT AT` off the screen (a column of 32 or more, or a line below 21) is ignored instead of stopping with an error (report B for the column).
 - **Print position:** a `POKE` into DF_CC or S_POSN, or machine code that prints through the ROM, doesn't move the compiled print position; use `PRINT AT` afterwards.
@@ -487,7 +520,7 @@ Output goes to `build/`: all five executables.
 - runs the 32K and 64K test programs on emulated 64K, 32K and 16K machines, and with RAMTOP raised. They must run, or show `NEEDS 32K RAM` / `NEEDS 64K RAM` on machines without enough RAM;
 - builds large BASIC `.p` files for 32K and 64K packs (`tests/mkbig.py`: saved arrays past 32K and 48K, machine code at 40000, a display file above 32K) and checks they round-trip and get the right RAM estimate and warnings;
 - checks strict integer mode (a whole-number program compiles identically with `#STRICT_INT`; a floating-point one is refused), `--float` and the directives, and `--run` with a stand-in emulator;
-- compiles the full floating point tests `f1`–`f8` and runs each, and the same BASIC in the ZX81 ROM's own interpreter (`tests/cmpbasic.py`, using `run81.py --basic`): the screens and any error report must be identical. That covers arithmetic and functions, fractions in variables, arrays and `FOR` loops, `RND` after `RAND`, `USR`, rounding for `AT`/`PLOT`/`CHR$`, errors 6 and A, reading the screen through DF_CC and S_POSN (`f7`), and `LET K$=INKEY$` with a key held (`f8`; these two are also run in float islands). Every test program is also compiled in full floating point and decompiled;
+- compiles the full floating point tests `f1`–`f8` and runs each, and the same BASIC in the ZX81 ROM's own interpreter (`tests/cmpbasic.py`, using `run81.py --basic`): the screens and any error report must be identical. That covers arithmetic and functions, fractions in variables, arrays and `FOR` loops, `RND` after `RAND`, `USR`, rounding for `AT`/`PLOT`/`CHR$`, errors 6 and A, reading the screen through DF_CC and S_POSN (`f7`), `LET K$=INKEY$` with a key held (`f8`; these two are also run in float islands), strings over 255 characters (`f9`, both modes), and machine code kept in line 1 (`m1`: the registers `USR` hands it, a routine that writes to the screen, `PEEK` into it). Every test program is also compiled in full floating point and decompiled;
 - turns `.p` files into `.wav`, `.tzx` and `.p81` and back, byte for byte, in the C# test `tests/cs/TapeTest.cs` and again through `zx81dc --extract`. The `.wav` tests include 8-bit stereo, 24-bit and float recordings, inverted, quiet, noisy and fast ones;
 - damages recordings (a dropout, a burst of noise, a cut-off end, silence) and checks each is reported at the right `[mm:ss.ms]` time;
 - converts ZX81 programs to ZX80 `.o` files and back, and a hand-made ZX80 file to ZX81 BASIC;
@@ -496,6 +529,7 @@ Output goes to `build/`: all five executables.
 - BASIC only output (`tests/cs/BasicOnlyTest.cs`): a plain listing gives the same bytes as tokenising it directly; labels, `LET` and `THEN GOTO` put right (not inside strings); `DIM A(N)` and 3-D arrays allowed; every error; 1K and 2K checks with a collapsed screen. Every test listing built with `zx81c --basic-only` must match, and `tests/b1.bas` is built for 16K and 1K and run by the ROM's own BASIC (`tests/expected/b1.txt`);
 - labels (`tests/cs/LabelTest.cs`): a labelled listing compiles to exactly the same code as the numbered one; mixed numbering; every label error with its text line; renumbering (the renumbered program compiles to identical code; calculated GOTOs are warned about);
 - control files (`tests/cs/CtlTest.cs`): parsing every address form, `LABEL` and `COMMENT` in the `.asm`, `CODE` tracing and range decoding, `DATA` stopping tracing, and the `.asm` reassembling to the same bytes; then `zx81dc` with `program.ctl` and with `--ctl`;
+- listings with their own machine code (`tests/cs/KeepTest.cs`): which lines are kept and that their bytes and address don't change, the compiled code's line and `RAND USR` address, every warning, line 0 turned off, lines written as `\hh` codes, long strings switched on only when needed and the capacity read back by the decompiler, programs from 0.9.2 still verified, and kept lines decompiled and recompiled to an identical `.p`;
 - the .P Toolkit's editors (`tests/cs/EditTest.cs`): drawn screen characters land at `D_FILE+1+row*33+col` with no system variable moving; a written-back tile changes only its 8 bytes; a new `REM` line of tiles moves `D_FILE`, `VARS`, `E_LINE`, `STKBOT` and `STKEND` by exactly its size, keeps `DF_CC`, the display file, the variables and the auto-run line, and errors are refused (collapsed display, keyword codes, an existing line number).
 
 ```sh
@@ -504,6 +538,7 @@ tests/run_tests.sh                     # all tests
 tests/run_tests.sh ~/zx81files         # also round-trip a folder of your own .p files
 python3 tests/run81.py tests/t11.p --hw16   # a 32K program on a plain 16K ZX81: NEEDS 32K RAM
 python3 tests/run81.py tests/t2.p      # show the screen of a test program
+python3 tests/run81.py game.p --entry 16618   # start somewhere else (normally the RAND USR address of the start line)
 ```
 
 The floating-point, `VAL`, printer and tape tests need the real **ZX81 ROM**, which isn't included in this repository because it is copyright. Copy an 8K `zx81.rom` image that you are entitled to use to `tests/zx81.rom`, or set `ZX81_ROM=path`. Without it, `run_tests.sh` still compiles and decompiles those programs but doesn't run them. Whole-number programs also run on a small built-in stub ROM (`--stub`).

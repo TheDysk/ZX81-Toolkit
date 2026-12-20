@@ -1,3 +1,4 @@
+build/
 *.p
 *.asm
 !examples/*.p

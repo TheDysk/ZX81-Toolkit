@@ -6,6 +6,26 @@ Every program in the toolkit (compiler, decompiler and .P Toolkit, GUI and comma
 
 ---
 
+## 0.9.3 (20 December 2026)
+
+### New
+
+- **Listings with their own machine code compile and keep it working.** Many games keep machine code in a `REM` in line 1 and call it with `USR 16514`. Before, the compiler dropped that line, so `USR 16514` called the compiled program itself and the game crashed. Now the compiler sees machine code in a `REM` (bytes that can't be typed in a `REM`, or an address the program calls with `USR` or reads with `PEEK`), keeps that line and the lines before it exactly as they were, at the same address, and puts the compiled code in the next line. The start line's `RAND USR` gets the compiled code's new address automatically. Nothing needs changing in the listing. See the README, [Listings with their own machine code](README.md#listings-with-their-own-machine-code-since-093).
+  - *Machine code in line 0* is turned off for these listings, with a warning.
+  - Warnings when `USR` goes somewhere that can't work: into the program area with no machine code found, past the kept lines, or machine code that reads the BASIC variables (VARS, E_LINE, CH_ADD, PPC).
+- **Strings longer than 255 characters.** A string in quotes or a `DIM`'d string longer than 255 characters, or **Max string length** set above 255 (now up to 4096, `--maxstr`), switches the program to long strings. Programs that don't need them compile exactly as before. See [Strings longer than 255 characters](README.md#strings-longer-than-255-characters-since-093).
+- **Lines written as `\hh` codes** (as the decompiler writes a line it can't show as text) are read as the BASIC they hold.
+- **Decompiler:** puts kept machine code lines back exactly, traces their code from the `USR` calls in the compiled program, and reads long strings back. The rebuilt BASIC compiles to an identical `.p` file.
+- **Test harness:** `run81.py` starts a program at its `RAND USR` address (or `--entry N`). New tests `f9` (long strings), `m1` (machine code kept in line 1) and `tests/cs/KeepTest.cs`.
+
+### Changed
+
+- **`USR` hands machine code the same registers as ZX81 BASIC**: BC the address, A its low byte, HL 1520h, carry clear. Some routines (ones using `ADC` or `SBC` straight away, for example) behaved differently when compiled. This applies to every program that uses `USR`; recompile programs made with 0.9.2 or earlier.
+- **Full floating point:** `USR` gives 0 to 65535, as on the ZX81 (it gave −32768 to 32767). Float islands and integer only still wrap values over 32767.
+- The decompiler still checks programs made by 0.9.2 and earlier against the way they were compiled.
+
+---
+
 ## 0.9.2 (19 December 2026)
 
 ### Fixed

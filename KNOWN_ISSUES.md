@@ -1,6 +1,6 @@
 # Known issues
 
-Problems and limits in the current version of the ZX81 BASIC Toolkit (0.9.2) that are known but not fixed yet, with ways round them. Fixed problems move to [VERSION_HISTORY.md](VERSION_HISTORY.md).
+Problems and limits in the current version of the ZX81 BASIC Toolkit (0.9.3) that are known but not fixed yet, with ways round them. Fixed problems move to [VERSION_HISTORY.md](VERSION_HISTORY.md).
 
 Some differences from ZX81 BASIC are deliberate, because they make compiled programs fast. Those are explained in the README under [Differences from ZX81 BASIC](README.md#differences-from-zx81-basic) and [Numbers](README.md#numbers-full-floating-point-float-islands-or-integer-only), and are only summarised here.
 
@@ -19,6 +19,20 @@ A short listing that shows the problem is the most useful thing you can send.
 ### Programs compiled with 0.9.1 that read the screen with PEEK
 
 *Fixed in 0.9.2: recompile.* Programs compiled with 0.9.1 or earlier that read the screen through DF_CC or S_POSN, as in `PEEK (PEEK 16398+256*PEEK 16399)`, read the wrong place, which breaks collision detection in many games. Compile them again with 0.9.2.
+
+### Programs compiled with 0.9.2 or earlier that call machine code
+
+*Changed in 0.9.3: recompile.* `USR` now hands machine code the same registers as ZX81 BASIC (BC the address, A its low byte, HL 1520h, carry clear), and in full floating point returns 0–65535. Programs compiled before 0.9.3 behave as they did; compile them again to get this. Listings with machine code in line 1 compiled with 0.9.2 or earlier lost that code: compile them again with 0.9.3.
+
+### Machine code kept from the listing
+
+- Machine code that reads or changes the BASIC variables, or the program's own lines, through VARS, E_LINE, CH_ADD or PPC won't work, because a compiled program keeps its variables in its own format. The compiler warns about it.
+- Machine code reached only through a calculated address (`USR A`) or stored outside a `REM` (for example in a string or array poked at run time) can't be recognised. Put it in a `REM` in line 1, or call it with a fixed address.
+- Every line up to the last machine code line is kept as it is (as BASIC, not compiled), because moving any of them would move the machine code. Put machine code lines first.
+
+### Long strings use more memory
+
+With long strings, every string variable takes as much memory as the longest string the program can hold (see the README). A program with many string variables and a long string in quotes may need **Max string length** lowered, or a 32K RAM pack. `VAL` in float islands and integer only reads at most the first 255 characters of a string.
 
 ### Changing DF_CC or S_POSN with POKE doesn't move the print position
 
@@ -57,7 +71,7 @@ A compiled program has no BASIC to list, and nothing stopped to continue, so the
 ## Decompiler
 
 - Only programs made by this compiler get their BASIC rebuilt. Other machine code, including the output of other ZX81 compilers, is disassembled, but not turned back into BASIC.
-- The BASIC rebuilt from a program made by 0.9.1 or earlier compiles with the fixes in the current version, so it may behave a little differently from the original program (see the first compiler item above).
+- The BASIC rebuilt from a program made by 0.9.2 or earlier compiles with the fixes in the current version, so it may behave a little differently from the original program (see the first two compiler items above).
 
 ## .P Toolkit
 
