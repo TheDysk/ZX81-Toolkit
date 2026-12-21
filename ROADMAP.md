@@ -17,6 +17,23 @@ Each item says which program it is for and roughly how much work it is (**small*
 | 7 | **More graphics support** | Help for user-defined character sets and pseudo hi-res displays, and for add-ons such as CHR$128 boards. | large |
 | 8 | **ZX80 target** | Compile for the ZX80 (4K ROM) as well as the ZX81. | large |
 
+## Assembler
+
+| # | Enhancement | What it would do | Size |
+|---|---|---|---|
+| 24 ⭐ | **Assemble an `.asm` file into a `.p` file** | Load a Z80 assembly listing (`.asm` or `.z80`) into the compiler window or `zx81c`, and get a ready-to-load ZX81 program: the code in a `REM` in line 1 (or line 0) at 16514, with a `RAND USR` line that runs it and auto-runs. Or the listing can choose: an `ORG` address of its own, or a `REM` plus a short BASIC loader. Optionally BASIC lines and assembly in one file, so a loader and its routine are written together. Errors with line numbers. | large |
+
+What it needs:
+
+- **A complete Z80 assembler.** The compiler already has one, but only for the instructions the compiler produces. It would need every instruction (including IX/IY, the bit and rotate group and the undocumented ones) and the usual ways of writing things: `DB`/`DEFB`, `$` for the current address, `&`, `#` and `0x` hex, `'A'` characters, `INCLUDE`.
+- **Round trips with the decompiler.** The `.asm` the decompiler writes would load straight back in, so a program can be decompiled, changed and assembled again.
+- **The .P Toolkit:** an *Assemble into REM* option alongside *Inject Binary into REM*.
+- **Tests:** compared with pasmo over the full instruction set, every decompiled test program reassembled to the same bytes, and the resulting programs run in the test emulator.
+
+This is the groundwork for **inline assembly** (item 1), **machine code in a REM line** for BASIC only programs (item 10) and **output for other assemblers** (item 15), so it would come first.
+
+Until then: assemble with another tool (pasmo, sjasmplus or z88dk) into a `.bin` file, and put it into a `REM` line with the .P Toolkit's *Inject Binary into REM*. Since 0.9.3 the compiler keeps that machine code when the BASIC is compiled.
+
 ## BASIC only output
 
 | # | Enhancement | What it would do | Size |
@@ -54,4 +71,4 @@ Each item says which program it is for and roughly how much work it is (**small*
 
 ## Already done (up to v0.9.3)
 
-For comparison, these are in the first release: full floating point, float islands and integer only number modes; labels instead of line numbers; renumbering; 16K, 32K and 64K RAM packs; BASIC only output for any ZX81 from 1K; the decompiler with control files; the .P Toolkit's editors; and reading and writing `.wav`, `.tzx`, `.p81` and ZX80 files. See the [README](README.md) for details.
+For comparison, these are already in the toolkit: full floating point, float islands and integer only number modes; labels instead of line numbers; renumbering; 16K, 32K and 64K RAM packs; BASIC only output for any ZX81 from 1K; machine code in line 1 or line 0; reading the screen with `PEEK` as on a ZX81; listings with their own machine code in a `REM` (kept exactly as written); strings longer than 255 characters; the decompiler with control files; the .P Toolkit's editors; and reading and writing `.wav`, `.tzx`, `.p81` and ZX80 files. See the [README](README.md) and [VERSION_HISTORY.md](VERSION_HISTORY.md) for details.
