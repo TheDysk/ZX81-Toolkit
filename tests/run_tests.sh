@@ -17,7 +17,7 @@
 # set ZX81_ROM=path. Without it those programs are only compiled and decompiled.
 set -e
 cd "$(dirname "$0")/.."
-./build.sh
+sh ./build.sh      # (sh: the file may not be marked executable after a download)
 ROM=""
 if [ -f tests/zx81.rom ] || [ -n "$ZX81_ROM" ]; then ROM=yes; fi
 echo "== compiler"

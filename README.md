@@ -19,7 +19,7 @@ Load it in an emulator such as EightyOne, or on a real ZX81 with a 16K, 32K or 6
 
 ## Download and run
 
-Build the tools yourself (below), or take the executables from a release. They need .NET Framework 4, which is already part of Windows 10/11.
+Build the tools yourself (below), or take the executables from a release. They need .NET Framework 4, which is already part of Windows 10/11. On Linux and macOS they run with Mono: see [Building and running on Linux and macOS](#building-and-running-on-linux-and-macos).
 
 | File | What it is |
 |---|---|
@@ -479,10 +479,51 @@ Exporting to a ZX80 `.o` file works the other way, for programs that only use wh
 
 There are no dependencies and no NuGet packages. The code is C# 5, targeting .NET Framework 4.
 
-- **Windows:** run `build.bat`. It uses the `csc.exe` that ships with .NET Framework, so Visual Studio isn't needed.
-- **Linux/macOS:** install Mono and run `./build.sh`. The resulting `.exe` files run on Windows.
+Get the source with `git clone https://github.com/TheDysk/ZX81-Toolkit.git` (or **Code → Download ZIP** on GitHub).
 
-Output goes to `build/`: all five executables.
+- **Windows:** run `build.bat`. It uses the `csc.exe` that ships with .NET Framework, so Visual Studio isn't needed.
+- **Linux/macOS:** install Mono and run `sh build.sh` (details below).
+
+Output goes to `build/`: all five executables. The same `.exe` files run on Windows, and with Mono on Linux and macOS, whichever system they were built on.
+
+### Building and running on Linux and macOS
+
+**1. Install Mono** (version 6.12 or later; 6.14 runs natively on Apple Silicon Macs):
+
+| System | Command |
+|---|---|
+| Ubuntu, Debian, Mint, Raspberry Pi OS | `sudo apt install mono-complete` (or just `mono-devel` for the command-line tools) |
+| Fedora | `sudo dnf install mono-complete` |
+| Arch | `sudo pacman -S mono` |
+| macOS | the Mono `.pkg` from [mono-project.com](https://www.mono-project.com/download/stable/), or `brew install mono` with Homebrew |
+
+**2. Get the source and build:**
+
+```
+git clone https://github.com/TheDysk/ZX81-Toolkit.git
+cd ZX81-Toolkit
+sh build.sh
+```
+
+`build.sh` finds Mono's .NET 4.0 reference assemblies by itself (the `4.0-api` folder, in `/usr/lib/mono` on Linux, inside `Mono.framework` from the Mac package, or under Homebrew). If it says they can't be found, point it at the folder: `MONO_REF=/path/to/lib/mono/4.0-api sh build.sh`. (Starting it with `sh` works whether or not the file is marked executable, which files downloaded from GitHub often aren't.)
+
+**3. Run the tools with `mono`:**
+
+```
+mono build/zx81c.exe examples/fortress.txt fortress.p        # compile a listing
+mono build/zx81dc.exe fortress.p                              # decompile a program
+mono build/ZX81BasicCompiler.exe                              # the compiler window
+mono build/ZX81Decompiler.exe
+mono build/ZX81PToolkit.exe
+```
+
+A shell alias saves typing, for example `alias zx81c='mono ~/ZX81-Toolkit/build/zx81c.exe'` in `~/.bashrc` or `~/.zshrc`.
+
+- The **command-line tools** (`zx81c`, `zx81dc`) work the same as on Windows, and are what the tests use.
+- The **windows** (compiler, decompiler, .P Toolkit) use Windows Forms, which Mono provides. On Linux they work with `mono-complete` (it includes `libgdiplus`, which they need), though they look a little different from Windows. On macOS, Mono's Windows Forms support is limited and the windows haven't been tested there, so the command-line tools are the reliable choice on a Mac.
+- **Compile & Run** starts the emulator you set up in **Options → Configure Emulator…**, so on Linux or macOS choose a native ZX81 emulator, or set the program to `wine` and the arguments to the path of EightyOne's `.exe` followed by `{file}`.
+
+**4. Run the tests (optional):** they need Python 3 and the `z80` package (`pip install z80`, or `pip install --user z80`; use a virtual environment if your system refuses). Then run `sh tests/run_tests.sh`. See [Testing](#testing) for the ZX81 ROM, which you supply yourself.
 
 ### Releases
 
@@ -534,8 +575,8 @@ Output goes to `build/`: all five executables.
 
 ```sh
 pip install z80
-tests/run_tests.sh                     # all tests
-tests/run_tests.sh ~/zx81files         # also round-trip a folder of your own .p files
+sh tests/run_tests.sh                  # all tests
+sh tests/run_tests.sh ~/zx81files      # also round-trip a folder of your own .p files
 python3 tests/run81.py tests/t11.p --hw16   # a 32K program on a plain 16K ZX81: NEEDS 32K RAM
 python3 tests/run81.py tests/t2.p      # show the screen of a test program
 python3 tests/run81.py game.p --entry 16618   # start somewhere else (normally the RAND USR address of the start line)
