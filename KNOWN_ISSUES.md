@@ -64,6 +64,12 @@ In float islands and integer only modes, variables hold whole numbers from −32
 
 `DIM A(N)` with a variable size, and arrays of more than 2 dimensions, can't be compiled (BASIC only output accepts them). Reading or writing past the end of an array isn't checked, so it can damage other variables instead of stopping with report 3.
 
+### STOP shows report 0, not report 9
+
+On a ZX81, `STOP` ends the program with report `9/` and the line number (for example `9/550`). A compiled program ends the same way at a `STOP` as at the end of the program: it returns to BASIC, and the ZX81 shows `0/` with the number of the line holding `RAND USR` (usually `0/10`). Everything the program printed stays on the screen, and nothing else is different.
+
+On a ZX81, typing `CONT` after `STOP` carries on from the next line. That can't be done with a compiled program (see the next item), so `CONT` after a compiled program stops doesn't restart it; use `RUN` or `GOTO 10` to run it again.
+
 ### LIST, LLIST and CONT do nothing
 
 A compiled program has no BASIC to list, and nothing stopped to continue, so these are accepted with a warning and ignored.
