@@ -493,6 +493,9 @@ LET (optional), PRINT (with ; , AT y,x and TAB n), IF ... THEN followed by a sta
 - SAVE ""name"" saves the program to tape and then carries on. LOAD ""name"" (or LOAD """") loads another program, which then runs if it auto-runs.
 - NEW wipes the program, as on the ZX81.
 - LIST, LLIST and CONT do nothing in a compiled program (with a warning): there is no BASIC to list and nothing to continue.
+- Keyword characters print as their words with the ZX81's spacing (PRINT CHR$ 245 shows "" PRINT ""), and spaces in a variable name are ignored (HIGH SCORE is HIGHSCORE), as on the ZX81.
+- NEXT without its FOR stops with report 1, and a GOSUB that never returns stops with report 4, as on the ZX81.
+- Every keyword and how it is compiled is listed in COMMAND_COVERAGE.md in the repository.
 
 # Functions and operators
 ABS SGN INT SQR PEEK USR CODE LEN VAL CHR$ STR$ INKEY$ RND PI SIN COS TAN ASN ACS ATN LN EXP; NOT AND OR; comparisons = <> < > <= >= on numbers and strings; + - * / **.

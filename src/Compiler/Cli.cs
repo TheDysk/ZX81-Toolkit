@@ -22,8 +22,8 @@ using System.Reflection;
 [assembly: AssemblyDescription("Compiles ZX81 BASIC listings to Z80 machine code .p files")]
 [assembly: AssemblyProduct("ZX81 BASIC Toolkit")]
 [assembly: AssemblyCopyright("Copyright (c) Simon Round 2026")]
-[assembly: AssemblyVersion("0.9.3.0")]
-[assembly: AssemblyFileVersion("0.9.3.0")]
+[assembly: AssemblyVersion("0.9.4.0")]
+[assembly: AssemblyFileVersion("0.9.4.0")]
 
 namespace ZX81Compiler
 {

@@ -122,10 +122,10 @@ Special characters inside strings:
 
 | Write | Meaning |
 |---|---|
-| `\hh` | Any ZX81 character code in hex, e.g. `\80` black square, `\85`, `\17` (`*`), `\00` (space) |
+| `\hh` | Any ZX81 character code in hex, e.g. `\80` black square, `\85`, `\17` (`*`), `\00` (space). A keyword code such as `\F5` is one character that prints as its word (` PRINT `), as on a ZX81 |
 | `\'.`, `\::` … | Block graphics (zmakebas/ZXText2P style): two characters for the left and right halves, `'` top, `.` bottom, `:` both |
 | `%A` | Inverse character |
-| `""` | A quote mark |
+| `""` | A quote mark (stored as code 192, as on a ZX81) |
 | `▘▝▀▖▌▞▛▒█▟▙▄▜▐▚▗` | Unicode block characters are also accepted |
 
 The **Tools → Character Palette** (F8) shows all 64 characters and their 64 inverse versions as the ZX81 draws them. Clicking one types what the listing needs for it at the cursor: the character itself, `%A` for an inverse letter, a Unicode block graphic (`▘`, `█` …), `""` for a quote, or `\hh` for the rest.
@@ -166,6 +166,12 @@ GOTO and GOSUB can use a calculated line number, e.g. `GOTO 100*N`.
 - `NEW` wipes the program, as on the ZX81.
 - `LIST`, `LLIST` and `CONT` are accepted but do nothing, with a warning. A compiled program has no BASIC to list (the only BASIC in memory is the machine code line), and nothing stopped to continue.
 - Reading the screen works as on a ZX81: `PRINT AT row,col;` followed by `PEEK (PEEK 16398+256*PEEK 16399)` gives the character there, as games use for collision detection. Before each `PEEK` and `USR`, a compiled program copies its print position into the system variables DF_CC (16398) and S_POSN (16441–16442). (Since 0.9.2.)
+
+- Keyword characters print as their words with the ZX81's spacing: `PRINT CHR$ 245` shows ` PRINT `, on the screen and the printer. (Since 0.9.4.)
+- Spaces in a variable name are ignored, as on a ZX81: `HIGH SCORE` is `HIGHSCORE`. (Since 0.9.4.)
+- `NEXT` without its `FOR` stops with report 1, and a `GOSUB` that never returns stops with report 4 (out of memory), as on a ZX81. (Since 0.9.4.)
+
+Every keyword, the forms it takes and how it is compiled, with every difference from a ZX81, is listed in **[COMMAND_COVERAGE.md](COMMAND_COVERAGE.md)**.
 
 **Functions and operators:** `ABS SGN INT SQR PEEK USR CODE LEN VAL CHR$ STR$ INKEY$ RND PI SIN COS TAN ASN ACS ATN LN EXP`, `NOT AND OR`, `+ - * / **`, and comparisons on numbers and strings. String slicing works: `A$(2)`, `A$(2 TO 5)`, `A$( TO 3)`, `A$(4 TO )`. Numeric arrays can have 1 or 2 dimensions; string arrays work like on the ZX81 (`DIM A$(n,m)`).
 
@@ -338,10 +344,12 @@ So with `--ram 32` or `--ram 64` (the **RAM** box in the GUI):
 - **Variables** start at 0 instead of giving "variable not found". String variables hold up to 255 characters, or more when the program needs it (see [long strings](#strings-longer-than-255-characters-since-093)).
 - **DIM:** sizes must be constant numbers. Arrays are not bounds checked.
 - **Screen:** printing below line 21 scrolls instead of stopping with error 5. `PRINT AT` off the screen (a column of 32 or more, or a line below 21) is ignored instead of stopping with an error (report B for the column).
+- **Range checks:** `POKE`, `PLOT`, `UNPLOT`, `CHR$` and `TAB` values out of range, and string slices past the end, aren't checked (no report B or 3).
+- **`VAL` and `INPUT`** work out expressions such as `2*3`, but not ones that name the program's variables (report 2).
 - **Print position:** a `POKE` into DF_CC or S_POSN, or machine code that prints through the ROM, doesn't move the compiled print position; use `PRINT AT` afterwards.
 - **Statements per line:** one, as on the ZX81.
 
-Compiled programs run much faster, so games often need extra `PAUSE` lines to stay playable. All known differences and problems are listed in [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
+Compiled programs run much faster, so games often need extra `PAUSE` lines to stay playable. All known differences and problems are listed in [KNOWN_ISSUES.md](KNOWN_ISSUES.md), and keyword by keyword in [COMMAND_COVERAGE.md](COMMAND_COVERAGE.md).
 
 ## The decompiler
 
@@ -561,7 +569,7 @@ A shell alias saves typing, for example `alias zx81c='mono ~/ZX81-Toolkit/build/
 - runs the 32K and 64K test programs on emulated 64K, 32K and 16K machines, and with RAMTOP raised. They must run, or show `NEEDS 32K RAM` / `NEEDS 64K RAM` on machines without enough RAM;
 - builds large BASIC `.p` files for 32K and 64K packs (`tests/mkbig.py`: saved arrays past 32K and 48K, machine code at 40000, a display file above 32K) and checks they round-trip and get the right RAM estimate and warnings;
 - checks strict integer mode (a whole-number program compiles identically with `#STRICT_INT`; a floating-point one is refused), `--float` and the directives, and `--run` with a stand-in emulator;
-- compiles the full floating point tests `f1`–`f8` and runs each, and the same BASIC in the ZX81 ROM's own interpreter (`tests/cmpbasic.py`, using `run81.py --basic`): the screens and any error report must be identical. That covers arithmetic and functions, fractions in variables, arrays and `FOR` loops, `RND` after `RAND`, `USR`, rounding for `AT`/`PLOT`/`CHR$`, errors 6 and A, reading the screen through DF_CC and S_POSN (`f7`), `LET K$=INKEY$` with a key held (`f8`; these two are also run in float islands), strings over 255 characters (`f9`, both modes), and machine code kept in line 1 (`m1`: the registers `USR` hands it, a routine that writes to the screen, `PEEK` into it). Every test program is also compiled in full floating point and decompiled;
+- compiles the full floating point tests `f1`–`f8` and runs each, and the same BASIC in the ZX81 ROM's own interpreter (`tests/cmpbasic.py`, using `run81.py --basic`): the screens and any error report must be identical. That covers arithmetic and functions, fractions in variables, arrays and `FOR` loops, `RND` after `RAND`, `USR`, rounding for `AT`/`PLOT`/`CHR$`, errors 6 and A, reading the screen through DF_CC and S_POSN (`f7`), `LET K$=INKEY$` with a key held (`f8`; these two are also run in float islands), strings over 255 characters (`f9`, both modes), keyword characters, `""`, spaces in names and `NEXT` without `FOR` (`f10`, both modes), and machine code kept in line 1 (`m1`: the registers `USR` hands it, a routine that writes to the screen, `PEEK` into it). Every test program is also compiled in full floating point and decompiled;
 - turns `.p` files into `.wav`, `.tzx` and `.p81` and back, byte for byte, in the C# test `tests/cs/TapeTest.cs` and again through `zx81dc --extract`. The `.wav` tests include 8-bit stereo, 24-bit and float recordings, inverted, quiet, noisy and fast ones;
 - damages recordings (a dropout, a burst of noise, a cut-off end, silence) and checks each is reported at the right `[mm:ss.ms]` time;
 - converts ZX81 programs to ZX80 `.o` files and back, and a hand-made ZX80 file to ZX81 BASIC;
@@ -571,6 +579,7 @@ A shell alias saves typing, for example `alias zx81c='mono ~/ZX81-Toolkit/build/
 - labels (`tests/cs/LabelTest.cs`): a labelled listing compiles to exactly the same code as the numbered one; mixed numbering; every label error with its text line; renumbering (the renumbered program compiles to identical code; calculated GOTOs are warned about);
 - control files (`tests/cs/CtlTest.cs`): parsing every address form, `LABEL` and `COMMENT` in the `.asm`, `CODE` tracing and range decoding, `DATA` stopping tracing, and the `.asm` reassembling to the same bytes; then `zx81dc` with `program.ctl` and with `--ctl`;
 - listings with their own machine code (`tests/cs/KeepTest.cs`): which lines are kept and that their bytes and address don't change, the compiled code's line and `RAND USR` address, every warning, line 0 turned off, lines written as `\hh` codes, long strings switched on only when needed and the capacity read back by the decompiler, programs from 0.9.2 still verified, and kept lines decompiled and recompiled to an identical `.p`;
+- the 0.9.4 fixes (`tests/cs/V094Test.cs`): spaces in names, keyword codes and `""` as stored in strings, the `GOSUB` stack check and `NEXT` check, and programs made by 0.9.3 recognised and verified by the decompiler; a `GOSUB` that never returns is run and must stop with report 4;
 - the .P Toolkit's editors (`tests/cs/EditTest.cs`): drawn screen characters land at `D_FILE+1+row*33+col` with no system variable moving; a written-back tile changes only its 8 bytes; a new `REM` line of tiles moves `D_FILE`, `VARS`, `E_LINE`, `STKBOT` and `STKEND` by exactly its size, keeps `DF_CC`, the display file, the variables and the auto-run line, and errors are refused (collapsed display, keyword codes, an existing line number).
 
 ```sh
@@ -604,6 +613,7 @@ build.bat        build on Windows
 .github/workflows/release.yml   builds, tests and publishes a release for a v* or V* tag
 VERSION_HISTORY.md   what changed in each version
 KNOWN_ISSUES.md  known problems and limits, with ways round them
+COMMAND_COVERAGE.md  every ZX81 keyword and how it is compiled
 ROADMAP.md       enhancements being considered
 LICENSE          MIT licence
 ```

@@ -161,6 +161,10 @@ namespace ZX81Compiler
         /// which don't set A, HL and the flags as the ROM does). Not an option for users:
         /// the decompiler sets it to check a program made by an older version.</summary>
         public bool OldUsr;
+        /// <summary>Compile as V0.9.3 and earlier did (internal, for the decompiler's check of
+        /// older programs): keyword codes print as ?, NEXT without FOR isn't reported, and
+        /// GOSUB doesn't check the stack.</summary>
+        public bool Pre094;
         /// <summary>The line that chooses line 0 in a listing.</summary>
         public const string CodeLine0Directive = "#CODE_LINE0";
         /// <summary>Is this line the #CODE_LINE0 directive?</summary>
@@ -318,7 +322,7 @@ namespace ZX81Compiler
             Op("DW 0");
 
             // runtime library: only the chunks that were used
-            foreach (var ch in Runtime.Resolve(need))
+            foreach (var ch in Runtime.Resolve(need, opt.Pre094))
                 foreach (var l in ch.Code.Split('\n'))
                     if (l.Trim().Length > 0) Asm.Line(l.TrimEnd('\r'));
 
@@ -418,16 +422,20 @@ namespace ZX81Compiler
                 var g = (GotoStmt)s;
                 var lit = g.Target as NumLit;
                 if (opt.BreakCheck && !g.Sub) Call("rt_brk");
+                // GOSUB: check there's room on the stack first (report 4, as the ZX81)
+                bool chk = g.Sub && !opt.Pre094;
                 if (lit != null)
                 {
                     // constant line number: a direct JP / CALL
                     string target = LineLabel(lit.Value);
+                    if (chk) Call("rt_gschk");
                     Op((g.Sub ? "CALL " : "JP ") + target);
                 }
                 else
                 {
                     // calculated line number: look it up in LINETAB at run time
                     GenNum(g.Target, 0);
+                    if (chk) Call("rt_gschk");     // (keeps HL, the line number)
                     needLineTab = true;
                     Use("rt_goto");
                     Op((g.Sub ? "CALL" : "JP") + " rt_goto");

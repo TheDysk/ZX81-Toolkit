@@ -1,0 +1,22 @@
+# f10: V0.9.4 fixes, compared with the ZX81's own BASIC in both number modes:
+#  keyword codes printed as their words with the ROM's spacing (PRINT and LPRINT),
+#  "" stored as code 192, spaces in variable names, and NEXT without FOR (report 1).
+10 PRINT CHR$ 245;"/";CHR$ 192;"/";CHR$ 193;"/";CHR$ 212;"/";CHR$ 67;"/";CHR$ 118;"/"
+20 PRINT CHR$ 64;CHR$ 65;CHR$ 66;"/";CHR$ 216;CHR$ 217;CHR$ 218;CHR$ 219;CHR$ 222;CHR$ 223
+30 PRINT "A ";CHR$ 245;CHR$ 245;"B";CHR$ 213;CHR$ 214;"C"
+40 PRINT AT 4,3;CHR$ 245;"X"
+50 PRINT "AB",CHR$ 236;TAB 20;CHR$ 230
+60 LET A$=CHR$ 245+"Q"+CHR$ 200+"\F5"
+70 PRINT A$;LEN A$;CODE A$
+80 LET Q$="A""B"
+90 PRINT Q$;" ";CODE Q$(2);" ";LEN Q$;" ";(Q$(2)=CHR$ 192)
+100 LET HIGH SCORE=9
+110 PRINT HIGHSCORE;" ";HIGH SCORE+1
+120 LPRINT CHR$ 245;"/";CHR$ 64;"/";CHR$ 216;"X ";CHR$ 245;CHR$ 245
+130 LPRINT "AB",CHR$ 236;TAB 20;CHR$ 230
+140 LPRINT
+150 LPRINT CHR$ 245
+160 PRINT "12345678901234567890123456789";CHR$ 245
+170 LET I=1
+180 NEXT I
+190 PRINT "NOT REACHED"

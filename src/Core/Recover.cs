@@ -226,10 +226,17 @@ namespace ZX81Compiler
             // full floating point programs start with rt_ffull (5-byte numbers everywhere)
             full = rtAt.ContainsValue("rt_ffull");
             res.Options.Numbers = full ? NumberMode.FullFloat : NumberMode.FloatIslands;
+            // made by V0.9.3 or earlier? Its print and NEXT routines are the old ones (rt_prchr0 ...),
+            // or it has GOSUB without the stack check. Then verify it compiled that way.
+            bool oldChunks = found.Any(kv => kv.Value.Chunk.Name.EndsWith("0") && Runtime.Pre094Names.Contains(kv.Value.Chunk.Name.Substring(0, kv.Value.Chunk.Name.Length - 1)));
             PreScan();
             Interpret();
+            bool gosub = stmts.Any(kv => HasGosub(kv.Value));
+            res.Options.Pre094 = oldChunks || (gosub && !rtAt.ContainsValue("rt_gschk"));
+            BasicWriter.Pre094 = res.Options.Pre094;
             NameVariables();
             Output();
+            BasicWriter.Pre094 = false;
             Verify();
         }
 
@@ -423,6 +430,13 @@ namespace ZX81Compiler
         //  * pending IF conditions wrap the next statement completed
 
         void Add(Stmt s, int start) { stmts.Add(new KeyValuePair<int, Stmt>(start, WrapIf(s))); }
+
+        static bool HasGosub(Stmt s)
+        {
+            for (; s != null; s = (s is IfStmt) ? ((IfStmt)s).Then : null)
+                if (s is GotoStmt && ((GotoStmt)s).Sub) return true;
+            return false;
+        }
 
         void Emit(Stmt s, int end)
         {
@@ -937,6 +951,7 @@ namespace ZX81Compiler
                 case "rt_rand": Emit(new RandStmt { N = Unsigned(Num(HL)) }, end); break;
                 case "rt_brk": brkPending = true; break;
                 case "rt_syncpos": break;                        // before PEEK / USR: changes nothing the BASIC can see
+                case "rt_gschk": break;                          // before GOSUB (V0.9.4): the stack check
                 // ---- floating point ----
                 case "rt_finit": lineStart = end; break;        // start-up code
                 case "rt_ffull": lineStart = end; break;        // start-up code (full floating point)
@@ -1339,7 +1354,7 @@ namespace ZX81Compiler
         // ------------------------------------------------------------------
         void Verify()
         {
-            var cr = Compiler.Compile(res.Listing, new Options { Autorun = res.Options.Autorun, BreakCheck = res.Options.BreakCheck, MaxString = res.Options.MaxString, Ram = res.Options.Ram, Numbers = res.Options.Numbers, CodeLine0 = res.Options.CodeLine0, NoSyncPos = res.Options.NoSyncPos, OldUsr = res.Options.OldUsr, MakeListing = false });
+            var cr = Compiler.Compile(res.Listing, new Options { Autorun = res.Options.Autorun, BreakCheck = res.Options.BreakCheck, MaxString = res.Options.MaxString, Ram = res.Options.Ram, Numbers = res.Options.Numbers, CodeLine0 = res.Options.CodeLine0, NoSyncPos = res.Options.NoSyncPos, OldUsr = res.Options.OldUsr, Pre094 = res.Options.Pre094, MakeListing = false });
             if (!cr.Success)
             {
                 res.Notes.Add("The rebuilt BASIC doesn't compile: " + string.Join("; ", cr.Diagnostics.Where(d => d.IsError).Select(d => d.ToString()).Take(3)));

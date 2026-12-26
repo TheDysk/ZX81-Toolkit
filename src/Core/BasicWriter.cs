@@ -140,13 +140,18 @@ namespace ZX81Compiler
             return (a.From == null ? "" : Expr(a.From) + " ") + "TO" + (a.To == null ? "" : " " + Expr(a.To));
         }
 
+        /// <summary>Write literals for a program made by V0.9.3 or earlier (set by Recover):
+        /// there "" was stored as 0Bh.</summary>
+        [ThreadStatic] public static bool Pre094;
+
         /// <summary>A string literal in the compiler's listing format.</summary>
         public static string Literal(byte[] codes)
         {
             var sb = new StringBuilder("\"");
             foreach (byte c in codes)
             {
-                if (c == 0x0B) sb.Append("\"\"");
+                // a quote mark: "" is code C0h, as on a ZX81 (V0.9.3 and earlier stored 0Bh)
+                if (c == (Pre094 ? 0x0B : 0xC0)) sb.Append("\"\"");
                 else if (c == 0x00) sb.Append(' ');
                 else if ((c >= 0x01 && c <= 0x07) || (c >= 0x80 && c <= 0x87))
                 {

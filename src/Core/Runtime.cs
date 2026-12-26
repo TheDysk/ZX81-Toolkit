@@ -130,6 +130,35 @@ rt_stop:
     LD BC,0
     RET
 ");
+            C("rt_gschk", "", @"
+rt_gschk:               ; before a GOSUB: is there room on the machine stack for its
+; return address? If not, report 4 (out of memory), as the ZX81. The stack grows down
+; towards the variables (16K) or, when the variables are above it (32K and 64K), the
+; calculator stack; 160 bytes are kept free, as rt_memcheck does. Preserves HL, DE.
+    PUSH HL
+    PUSH DE
+    LD HL,0
+    ADD HL,SP
+    LD DE,BSS
+    OR A
+    SBC HL,DE               ; carry: the stack is below the variables
+    LD DE,BSS_END+160
+    JR NC,gs_lim
+    LD HL,(401Ch)           ; STKEND: the top of the calculator stack
+    LD DE,160
+    ADD HL,DE
+    EX DE,HL
+gs_lim:                     ; DE = the lowest safe stack pointer
+    LD HL,0
+    ADD HL,SP
+    OR A
+    SBC HL,DE
+    POP DE
+    POP HL
+    RET NC
+    RST 08h                 ; report 4: out of memory
+    DB 03h
+");
             C("rt_memcheck", "", @"
 ; make sure the machine stack is safely above our variables, else show a message and return
 ; (The variables live in free memory below the stack; if the RAM is too small they
@@ -875,7 +904,19 @@ FF_BLK:
             C("rt_fnext", "rt_fforchk rt_fplit rt_fsto rt_stop", @"
 rt_fnext:               ; HL = FOR block: value = value + step. If the loop goes on,
 ; jump to the body (throwing away this routine's return address); otherwise return
-; to the code after NEXT.
+; to the code after NEXT. A loop address of 0 means no FOR has run for this
+; variable: report 1, as the ZX81.
+    PUSH HL
+    LD DE,15
+    ADD HL,DE
+    LD A,(HL)
+    INC HL
+    OR (HL)
+    JR NZ,fn_for
+    RST 08h                 ; report 1: NEXT without FOR
+    DB 00h
+fn_for:
+    POP HL
     PUSH HL
     CALL rt_fplit           ; the value (HL is left at the limit)
     LD DE,5
@@ -913,10 +954,15 @@ rt_lprchr:              ; send ZX81 character A to the printer. Preserves BC, DE
     PUSH DE
     PUSH BC
     CP 76h
-    JR Z,lc_out
+    JR Z,lc_ok              ; (NEWLINE also turns FLAGS bit 0 off, as the ROM does)
     BIT 6,A                 ; codes 40h-7Fh and C0h-FFh have no picture: print ?
-    JR Z,lc_out
+    JR Z,lc_ok
     LD A,0Fh
+lc_ok:
+    OR A
+    JR Z,lc_out
+    LD HL,4001h
+    RES 0,(HL)              ; not a space: FLAGS bit 0 off, as the ROM's PRINT does
 lc_out:
     CALL 0851h              ; ROM LPRINT-CH
     POP BC
@@ -931,12 +977,34 @@ rt_lprstr:              ; LPRINT BC characters from HL
     RET Z
 lps_lp:
     LD A,(HL)
-    CALL rt_lprchr
+    CALL lp_txt
     INC HL
     DEC BC
     LD A,B
     OR C
     JR NZ,lps_lp
+    RET
+lp_txt:                 ; LPRINT character A of a string, as the ZX81 does
+; Keyword codes go through the ROM's own TOKENS routine (094Bh), which prints with
+; RST 10h: FLAGS bit 1 is set meanwhile so that goes to the printer.
+    BIT 6,A
+    JP Z,rt_lprchr          ; an ordinary character
+    CP 0C0h
+    JR NZ,lt_kw
+    LD A,0Bh                ; the "" code: a quote mark
+    JP rt_lprchr
+lt_kw:
+    PUSH HL
+    PUSH DE
+    PUSH BC
+    LD HL,4001h
+    SET 1,(HL)              ; FLAGS bit 1: RST 10h prints on the printer
+    CALL 094Bh              ; ROM TOKENS
+    LD HL,4001h
+    RES 1,(HL)
+    POP BC
+    POP DE
+    POP HL
     RET
 ");
             C("rt_lprnum", "rt_numstr rt_lprstr", @"
@@ -949,7 +1017,7 @@ rt_lat:                 ; LPRINT AT HL,DE: like the ZX81, only the column matter
     LD A,E
     AND 31
     ADD A,0BCh              ; PR_CC = 80h + low byte of the buffer address (403Ch + column)
-    LD (4038h),A
+    LD (4038h),A            ; (the ROM's LPRINT AT leaves FLAGS bit 0 as it is)
     RET
 ");
             C("rt_ltab", "rt_lprchr", @"
@@ -975,10 +1043,15 @@ rt_ltab:                ; LPRINT TAB L
 lt_to:                      ; print spaces until the column is L
     CALL lpr_col
     CP L
-    RET NC
+    JR NC,lt_end
     XOR A
     CALL rt_lprchr
     JR lt_to
+lt_end:
+    LD A,(4001h)
+    OR 1                    ; FLAGS bit 0: no leading space for a keyword after TAB or ,
+    LD (4001h),A
+    RET
 ");
             // ---------------- tape: SAVE and LOAD ----------------
             // The ROM's SAVE and LOAD start by reading the name from the BASIC line
@@ -1150,6 +1223,11 @@ rt_prchr:               ; print ZX81 character A. Preserves BC, DE, HL
     LD A,0Fh                ; ...so print ? instead
 pc_ok:
     LD B,A                  ; B = the character
+    OR A
+    JR Z,pc_sp              ; anything but a space: a keyword printed next gets its
+    LD HL,4001h             ; leading space (FLAGS bit 0, as the ROM's PRINT keeps it)
+    RES 0,(HL)
+pc_sp:
     LD A,(PR_COL)
     CP 32
     CALL NC,pr_nl           ; line full: wrap to the next line
@@ -1177,6 +1255,9 @@ pc_end:
 pr_nl:                  ; new line; the scroll happens when something is printed below line 21
 ; Moving to row 22 is allowed (it means waiting to scroll); a newline when
 ; already there scrolls straight away.
+    LD A,(4001h)
+    OR 1                    ; FLAGS bit 0: no leading space for a keyword at a line start
+    LD (4001h),A
     XOR A
     LD (PR_COL),A
     LD A,(PR_ROW)
@@ -1191,19 +1272,88 @@ nl_inc:
     LD (PR_ROW),A
     RET
 ");
-            C("rt_prstr", "rt_prchr", @"
+            C("rt_prstr", "rt_prtxt", @"
 rt_prstr:               ; print BC characters from HL
     LD A,B
     OR C
     RET Z
 ps_lp:
     LD A,(HL)
-    CALL rt_prchr
+    CALL rt_prtxt
     INC HL
     DEC BC
     LD A,B
     OR C
     JR NZ,ps_lp
+    RET
+");
+            C("rt_prtxt", "rt_prchr", @"
+rt_prtxt:               ; print character A of a string, as the ZX81's PRINT does
+; Codes 40h-42h and C1h-FFh are keywords (RND, INKEY$, PI, AT ... COPY): their words are
+; printed from the ROM's keyword table (0111h) with the ROM's spacing, C0h is a quote
+; and 43h-7Fh are ?. Preserves BC, DE, HL.
+    BIT 6,A
+    JP Z,rt_prchr           ; an ordinary character
+    CP 0C0h
+    JR NZ,pt_kw
+    LD A,0Bh                ; the "" code: a quote mark
+    JP rt_prchr
+pt_kw:
+    PUSH HL
+    PUSH DE
+    PUSH BC
+    LD C,A                  ; C = the code
+    LD HL,0111h             ; the ROM's keyword table: entry 0 is ?
+    BIT 7,A
+    JR Z,pt_lo
+    AND 3Fh                 ; C1h-FFh: entries 1-3Fh
+pt_lo:
+    CP 43h
+    JR NC,pt_out            ; 43h-7Fh: ?
+    LD B,A
+    INC B                   ; entry A+1 (40h-42h: RND, INKEY$, PI after COPY)
+pt_skip:
+    BIT 7,(HL)              ; the last letter of each word has bit 7 set
+    INC HL
+    JR Z,pt_skip
+    DJNZ pt_skip
+    BIT 6,A
+    JR NZ,pt_out            ; RND, INKEY$, PI: no spaces
+    CP 18h
+    JR C,pt_out             ; AT ... NOT: no leading space
+    LD A,(HL)
+    AND 3Fh
+    CP 1Ch
+    JR C,pt_out             ; ** <= >= <>: no leading space
+    LD A,(4001h)
+    RRA                     ; FLAGS bit 0: a space has just been printed?
+    JR C,pt_out
+    XOR A
+    CALL rt_prchr           ; the leading space
+pt_out:
+    LD A,(HL)
+    AND 3Fh
+    CALL rt_prchr
+    LD A,(HL)
+    INC HL
+    ADD A,A                 ; bit 7: the last letter
+    JR NC,pt_out
+    BIT 7,C
+    JR Z,pt_end             ; RND, INKEY$, PI and ?: no trailing space
+    CP 1Ah
+    JR Z,pt_tsp             ; ends with $ (CHR$, STR$)
+    CP 38h
+    JR C,pt_end             ; ends with something other than a letter or digit
+pt_tsp:
+    XOR A
+    CALL rt_prchr           ; the trailing space
+    LD A,(4001h)
+    OR 1
+    LD (4001h),A            ; ...after which a keyword has no leading space
+pt_end:
+    POP BC
+    POP DE
+    POP HL
     RET
 ");
             C("rt_numstr", "neg_hl", @"
@@ -1284,6 +1434,9 @@ rt_at:                  ; PRINT AT HL,DE
     LD (PR_ROW),A
     LD A,E
     LD (PR_COL),A
+    LD A,(4001h)
+    OR 1                    ; FLAGS bit 0: no leading space for a keyword after AT
+    LD (4001h),A
     RET
 ");
             C("rt_tab", "rt_prchr", @"
@@ -1305,10 +1458,15 @@ rt_tab:                 ; TAB L
 tab_to:                     ; print spaces until the column is L
     LD A,(PR_COL)
     CP L
-    RET NC
+    JR NC,tab_end
     XOR A
     CALL rt_prchr
     JR tab_to
+tab_end:
+    LD A,(4001h)
+    OR 1                    ; FLAGS bit 0: no leading space for a keyword after TAB or ,
+    LD (4001h),A
+    RET
 ");
             C("rt_plot", "rc_addr", @"
 rt_plot:                ; DE = x, HL = y, C = 0 plot / 1 unplot
@@ -2040,7 +2198,18 @@ rt_forchk:              ; HL = FOR block. carry set if the loop should be skippe
 rt_next:                ; HL = FOR block (var, limit, step, loop address)
 ; value = value + step. If the loop goes on, jump to the body (throwing away
 ; this routine's return address); otherwise return to the code after NEXT.
+; A loop address of 0 means no FOR has run for this variable: report 1, as the ZX81.
     LD (NX_BLK),HL
+    LD DE,6
+    ADD HL,DE
+    LD A,(HL)
+    INC HL
+    OR (HL)
+    JR NZ,nx_for
+    RST 08h                 ; report 1: NEXT without FOR
+    DB 00h
+nx_for:
+    LD HL,(NX_BLK)
     LD E,(HL)
     INC HL
     LD D,(HL)               ; DE = value
@@ -2116,12 +2285,276 @@ gt_fnd:
     LD L,A
     JP (HL)
 ");
+            // ---------------- the same routines as made by V0.9.3 and earlier ----------------
+            // Kept so the decompiler can recognise and verify older programs (Options.Pre094):
+            // printing without keyword characters, NEXT without the "NEXT without FOR" check.
+            // Each has the same labels as the current routine; Resolve picks one or the other.
+            C("rt_prchr0", "rc_addr scr_up", @"
+rt_newline:
+    LD A,76h                ; NEWLINE
+rt_prchr:               ; print ZX81 character A. Preserves BC, DE, HL
+    PUSH HL
+    PUSH DE
+    PUSH BC
+    CP 76h
+    JR Z,pc_nl
+    BIT 6,A                 ; codes 40h-7Fh and C0h-FFh can't go in the display file
+    JR Z,pc_ok
+    LD A,0Fh                ; ...so print ? instead
+pc_ok:
+    LD B,A                  ; B = the character
+    LD A,(PR_COL)
+    CP 32
+    CALL NC,pr_nl           ; line full: wrap to the next line
+    LD A,(PR_ROW)
+    CP 22
+    JR C,pc_row
+    PUSH BC                 ; below line 21: scroll up first
+    CALL scr_up
+    POP BC
+    LD A,21
+    LD (PR_ROW),A
+pc_row:
+    CALL pr_addr
+    LD (HL),B               ; put the character on the screen
+    LD HL,PR_COL
+    INC (HL)
+    JR pc_end
+pc_nl:
+    CALL pr_nl
+pc_end:
+    POP BC
+    POP DE
+    POP HL
+    RET
+pr_nl:                  ; new line; the scroll happens when something is printed below line 21
+; Moving to row 22 is allowed (it means waiting to scroll); a newline when
+; already there scrolls straight away.
+    XOR A
+    LD (PR_COL),A
+    LD A,(PR_ROW)
+    CP 22
+    JR C,nl_inc
+    PUSH BC
+    CALL scr_up
+    POP BC
+    RET
+nl_inc:
+    INC A
+    LD (PR_ROW),A
+    RET
+");
+            C("rt_prstr0", "rt_prchr0", @"
+rt_prstr:               ; print BC characters from HL
+    LD A,B
+    OR C
+    RET Z
+ps_lp:
+    LD A,(HL)
+    CALL rt_prchr
+    INC HL
+    DEC BC
+    LD A,B
+    OR C
+    JR NZ,ps_lp
+    RET
+");
+            C("rt_at0", "", @"
+rt_at:                  ; PRINT AT HL,DE
+; Ignored if out of range (the ZX81 would stop with error B).
+    LD A,H
+    OR D
+    RET NZ
+    LD A,L
+    CP 22
+    RET NC
+    LD A,E
+    CP 32
+    RET NC
+    LD A,L
+    LD (PR_ROW),A
+    LD A,E
+    LD (PR_COL),A
+    RET
+");
+            C("rt_tab0", "rt_prchr0", @"
+; PRINT comma: move to column 16, or to the next line if already past it
+rt_comma:
+    LD A,(PR_COL)
+    CP 16
+    JP NC,rt_newline
+    LD L,16
+    JR tab_to
+rt_tab:                 ; TAB L
+    LD A,L
+    AND 31                  ; column 0-31
+    LD L,A
+    LD A,(PR_COL)
+    CP L
+    JR Z,tab_to
+    CALL NC,rt_newline      ; already past it: go to the next line
+tab_to:                     ; print spaces until the column is L
+    LD A,(PR_COL)
+    CP L
+    RET NC
+    XOR A
+    CALL rt_prchr
+    JR tab_to
+");
+            C("rt_lprchr0", "", @"
+rt_lnewline:
+    LD A,76h                ; NEWLINE
+rt_lprchr:              ; send ZX81 character A to the printer. Preserves BC, DE, HL
+    PUSH HL
+    PUSH DE
+    PUSH BC
+    CP 76h
+    JR Z,lc_out
+    BIT 6,A                 ; codes 40h-7Fh and C0h-FFh have no picture: print ?
+    JR Z,lc_out
+    LD A,0Fh
+lc_out:
+    CALL 0851h              ; ROM LPRINT-CH
+    POP BC
+    POP DE
+    POP HL
+    RET
+");
+            C("rt_lprstr0", "rt_lprchr0", @"
+rt_lprstr:              ; LPRINT BC characters from HL
+    LD A,B
+    OR C
+    RET Z
+lps_lp:
+    LD A,(HL)
+    CALL rt_lprchr
+    INC HL
+    DEC BC
+    LD A,B
+    OR C
+    JR NZ,lps_lp
+    RET
+");
+            C("rt_lat0", "", @"
+rt_lat:                 ; LPRINT AT HL,DE: like the ZX81, only the column matters
+    LD A,E
+    AND 31
+    ADD A,0BCh              ; PR_CC = 80h + low byte of the buffer address (403Ch + column)
+    LD (4038h),A
+    RET
+");
+            C("rt_ltab0", "rt_lprchr0", @"
+lpr_col:                ; A = the printer's column (0-32)
+    LD A,(4038h)            ; PR_CC
+    AND 7Fh
+    SUB 3Ch
+    RET
+rt_lcomma:              ; LPRINT comma: column 16, or the next line if already past it
+    CALL lpr_col
+    CP 16
+    JP NC,rt_lnewline
+    LD L,16
+    JR lt_to
+rt_ltab:                ; LPRINT TAB L
+    LD A,L
+    AND 31
+    LD L,A
+    CALL lpr_col
+    CP L
+    JR Z,lt_to
+    CALL NC,rt_lnewline     ; already past it: go to the next line
+lt_to:                      ; print spaces until the column is L
+    CALL lpr_col
+    CP L
+    RET NC
+    XOR A
+    CALL rt_lprchr
+    JR lt_to
+");
+            C("rt_next0", "rt_scmp rt_stop", @"
+rt_next:                ; HL = FOR block (var, limit, step, loop address)
+; value = value + step. If the loop goes on, jump to the body (throwing away
+; this routine's return address); otherwise return to the code after NEXT.
+    LD (NX_BLK),HL
+    LD E,(HL)
+    INC HL
+    LD D,(HL)               ; DE = value
+    INC HL
+    LD C,(HL)
+    INC HL
+    LD B,(HL)               ; BC = limit
+    INC HL
+    LD A,(HL)
+    INC HL
+    LD H,(HL)
+    LD L,A                  ; HL = step
+    BIT 7,H
+    PUSH AF                 ; remember: Z = step positive
+    ADD HL,DE
+    EX DE,HL                ; DE = new value
+    LD HL,(NX_BLK)
+    LD (HL),E
+    INC HL
+    LD (HL),D               ; store it
+    POP AF
+    LD H,B
+    LD L,C                  ; HL = limit
+    JR NZ,nx_neg
+    CALL rt_scmp            ; positive step: finished if limit < value
+    RET C
+    JR nx_jmp
+nx_neg:
+    EX DE,HL
+    CALL rt_scmp            ; negative step: finished if value < limit
+    RET C
+nx_jmp:
+    POP HL                  ; discard the return address
+    LD HL,(NX_BLK)
+    LD DE,6
+    ADD HL,DE
+    LD A,(HL)
+    INC HL
+    LD H,(HL)
+    LD L,A                  ; HL = loop body address
+    OR H
+    JP Z,rt_stop            ; 0: NEXT without FOR
+    JP (HL)
+");
+            C("rt_fnext0", "rt_fforchk rt_fplit rt_fsto rt_stop", @"
+rt_fnext:               ; HL = FOR block: value = value + step. If the loop goes on,
+; jump to the body (throwing away this routine's return address); otherwise return
+; to the code after NEXT.
+    PUSH HL
+    CALL rt_fplit           ; the value (HL is left at the limit)
+    LD DE,5
+    ADD HL,DE               ; the step
+    CALL rt_fplit
+    RST 28h
+    DB 0Fh,34h              ; add, end-calc
+    POP HL
+    PUSH HL
+    CALL rt_fsto            ; the new value
+    POP HL
+    CALL rt_fforchk         ; finished?
+    RET C
+    POP HL                  ; discard the return address
+    LD HL,(FF_BLK)
+    LD DE,15
+    ADD HL,DE
+    LD A,(HL)
+    INC HL
+    LD H,(HL)
+    LD L,A                  ; HL = loop body address
+    OR H
+    JP Z,rt_stop            ; 0: NEXT without FOR
+    JP (HL)
+");
         }
 
         /// <summary>Given the chunk names the program uses, return those chunks plus
         /// everything they depend on, each once. They're sorted by name so the output is
         /// the same every time.</summary>
-        public static List<Chunk> Resolve(IEnumerable<string> needed)
+        public static List<Chunk> Resolve(IEnumerable<string> needed, bool pre094 = false)
         {
             var done = new HashSet<string>();
             var order = new List<Chunk>();
@@ -2129,6 +2562,8 @@ gt_fnd:
             while (stack.Count > 0)
             {
                 string n = stack.Pop();
+                // compiling as V0.9.3 did: the routines as they were then (rt_prchr0 ...)
+                if (pre094 && Pre094Names.Contains(n)) n += "0";
                 if (done.Contains(n)) continue;
                 Chunk c;
                 if (!Chunks.TryGetValue(n, out c)) throw new System.Exception("internal: unknown runtime routine " + n);
@@ -2139,6 +2574,11 @@ gt_fnd:
             order.Sort((a, b) => string.CompareOrdinal(a.Name, b.Name));
             return order;
         }
+
+        /// <summary>Routines that changed in V0.9.4. The V0.9.3 versions are kept under the
+        /// same name followed by 0, for Options.Pre094.</summary>
+        public static readonly HashSet<string> Pre094Names = new HashSet<string> {
+            "rt_prchr", "rt_prstr", "rt_at", "rt_tab", "rt_lprchr", "rt_lprstr", "rt_lat", "rt_ltab", "rt_next", "rt_fnext" };
 
         /// <summary>Map an entry label to the chunk that defines it.
         /// Some chunks contain several routines (e.g. rt_lt also holds rt_gt, rt_eq ...);

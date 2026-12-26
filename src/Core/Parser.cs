@@ -40,6 +40,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
+using System.Linq;
 
 namespace ZX81Compiler
 {
@@ -108,9 +109,11 @@ namespace ZX81Compiler
         /// <summary>Warnings found while reading (e.g. a character with no ZX81 equivalent).</summary>
         public List<string> Warnings = new List<string>();
 
-        public Lexer(string text, int lineNo, bool lowerIsInverse)
+        readonly bool pre094;         // store "" as 0Bh, as V0.9.3 and earlier did
+
+        public Lexer(string text, int lineNo, bool lowerIsInverse, bool pre094 = false)
         {
-            s = text; line = lineNo; lowerInverse = lowerIsInverse;
+            s = text; line = lineNo; lowerInverse = lowerIsInverse; this.pre094 = pre094;
         }
 
         CompileError Err(string m) { return new CompileError(line, m); }
@@ -160,6 +163,8 @@ namespace ZX81Compiler
                 else pos = save;
             }
             string t = s.Substring(st, pos - st);
+            // digits after a name and spaces are part of the name (SCORE 2 is SCORE2)
+            if (JoinsName(st) && t.All(char.IsDigit)) { Tokens[Tokens.Count - 1].Text += t; lastNameEnd = pos; return; }
             double v = double.Parse(t, NumberStyles.Float, CultureInfo.InvariantCulture);
             Tokens.Add(new Token { Kind = TK.Num, Num = v, Text = t });
         }
@@ -198,8 +203,23 @@ namespace ZX81Compiler
                 pos = st + d;   // re-read the digits as a number token
                 return;
             }
-            // Anything else is a numeric variable name
+            // Anything else is a numeric variable name. The ZX81 ignores spaces in a name
+            // (HIGH SCORE is HIGHSCORE), so a name straight after another, with only spaces
+            // between, is part of it. (Two names never stand side by side otherwise.)
+            if (JoinsName(st)) { Tokens[Tokens.Count - 1].Text += w; lastNameEnd = pos; return; }
             Tokens.Add(new Token { Kind = TK.Ident, Text = w });
+            lastNameEnd = pos;
+        }
+
+        int lastNameEnd = -1;   // where the last numeric variable name ended, for JoinsName
+
+        /// <summary>True if the text starting at st continues the numeric variable name just
+        /// read: the last token is that name and only spaces come between.</summary>
+        bool JoinsName(int st)
+        {
+            if (Tokens.Count == 0 || Tokens[Tokens.Count - 1].Kind != TK.Ident || lastNameEnd < 0 || lastNameEnd > st) return false;
+            for (int i = lastNameEnd; i < st; i++) if (s[i] != ' ') return false;
+            return true;
         }
 
         /// <summary>Read a "quoted string", converting it to ZX81 codes. Handles:
@@ -219,7 +239,9 @@ namespace ZX81Compiler
                 char c = s[pos];
                 if (c == '"')
                 {
-                    if (pos + 1 < s.Length && s[pos + 1] == '"') { codes.Add(0x0B); pos += 2; continue; }
+                    // "" is stored as the ZX81 stores it, code C0h (printed as a quote mark);
+                    // V0.9.3 and earlier stored 0Bh, the quote character itself
+                    if (pos + 1 < s.Length && s[pos + 1] == '"') { codes.Add(pre094 ? (byte)0x0B : (byte)0xC0); pos += 2; continue; }
                     pos++; break;   // closing quote
                 }
                 if (c == '\\')
@@ -228,9 +250,16 @@ namespace ZX81Compiler
                     if (pos + 2 < s.Length && Uri.IsHexDigit(s[pos + 1]) && Uri.IsHexDigit(s[pos + 2]))
                     {
                         int code = int.Parse(s.Substring(pos + 1, 2), NumberStyles.HexNumber);
-                        foreach (int x in Charset.ExpandForString(code, lowerInverse)) codes.Add((byte)x);
-                        if (!Charset.IsDisplayable(code) && code != 0xC0)
-                            Warnings.Add("code \\" + s.Substring(pos + 1, 2) + " is a keyword/control code; expanded to text");
+                        // Since V0.9.4 every code is kept as one character, as on a ZX81: a keyword
+                        // code prints as its word and \C0 as a quote mark. V0.9.3 and earlier
+                        // spelled keywords out as letters when compiling.
+                        if (pre094)
+                        {
+                            foreach (int x in Charset.ExpandForString(code, lowerInverse)) codes.Add((byte)x);
+                            if (!Charset.IsDisplayable(code) && code != 0xC0)
+                                Warnings.Add("code \\" + s.Substring(pos + 1, 2) + " is a keyword/control code; expanded to text");
+                        }
+                        else codes.Add((byte)code);
                         pos += 3; continue;
                     }
                     // block graphic escape

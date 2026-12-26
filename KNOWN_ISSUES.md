@@ -1,8 +1,8 @@
 # Known issues
 
-Problems and limits in the current version of the ZX81 BASIC Toolkit (0.9.3) that are known but not fixed yet, with ways round them. Fixed problems move to [VERSION_HISTORY.md](VERSION_HISTORY.md).
+Problems and limits in the current version of the ZX81 BASIC Toolkit (0.9.4) that are known but not fixed yet, with ways round them. Fixed problems move to [VERSION_HISTORY.md](VERSION_HISTORY.md).
 
-Some differences from ZX81 BASIC are deliberate, because they make compiled programs fast. Those are explained in the README under [Differences from ZX81 BASIC](README.md#differences-from-zx81-basic) and [Numbers](README.md#numbers-full-floating-point-float-islands-or-integer-only), and are only summarised here.
+Every ZX81 keyword, and how each one is compiled, is listed in [COMMAND_COVERAGE.md](COMMAND_COVERAGE.md). Some differences from ZX81 BASIC are deliberate, because they make compiled programs fast. Those are explained in the README under [Differences from ZX81 BASIC](README.md#differences-from-zx81-basic) and [Numbers](README.md#numbers-full-floating-point-float-islands-or-integer-only), and are only summarised here.
 
 ## Reporting a problem
 
@@ -23,6 +23,10 @@ A short listing that shows the problem is the most useful thing you can send.
 ### Programs compiled with 0.9.2 or earlier that call machine code
 
 *Changed in 0.9.3: recompile.* `USR` now hands machine code the same registers as ZX81 BASIC (BC the address, A its low byte, HL 1520h, carry clear), and in full floating point returns 0–65535. Programs compiled before 0.9.3 behave as they did; compile them again to get this. Listings with machine code in line 1 compiled with 0.9.2 or earlier lost that code: compile them again with 0.9.3.
+
+### Programs compiled with 0.9.3 or earlier
+
+*Changed in 0.9.4: recompile.* Keyword characters (`CHR$ 245` and the like) now print as their words, `""` in a string is code 192 as on a ZX81, `NEXT` without its `FOR` gives report 1 and a `GOSUB` that never returns gives report 4. Programs compiled before 0.9.4 behave as they did, and the decompiler still checks them against the way they were compiled. Compile them again to get the changes.
 
 ### Machine code kept from the listing
 
@@ -48,7 +52,41 @@ Compiled programs keep their own print position and copy it into DF_CC and S_POS
 
 ### No "variable not found"
 
-Variables in compiled programs start at 0 (numbers) or empty (strings), so a program that uses a variable before setting it carries on, where a ZX81 stops with report 2. This can hide a bug in a listing. For example, a program that prints a string before giving it a value prints nothing when compiled, but stops on a ZX81.
+Variables in compiled programs start at 0 (numbers) or empty (strings), so a program that uses a variable before setting it carries on, where a ZX81 stops with report 2. This can hide a bug in a listing. For example, a program that prints a string before giving it a value prints nothing when compiled, but stops on a ZX81. `NEXT I` when `I` was never set gives report 1 rather than report 2.
+
+### VAL and INPUT can't use the program's variables
+
+`VAL "2*3+1"` works out the sum as on a ZX81, and so does typing `2*3` at a numeric `INPUT`. But `VAL "X*10"`, or typing `X+1` at `INPUT`, stops with report 2, because the ZX81's ROM, which works out the expression, can't see a compiled program's variables.
+
+**Way round it:** work the value out in BASIC (`LET R=X*10`); use `VAL` only on digits and operators.
+
+### INPUT
+
+- At most 31 characters can be typed.
+- `STOP` can't be typed to break out of an `INPUT` (report D on a ZX81).
+- A string being typed isn't shown between quote marks.
+- In float islands and integer only, a numeric `INPUT` reads a whole number, with an optional sign.
+
+**Way round it:** to let the player stop, check for a special answer (such as `Q`).
+
+### The screen scrolls when it is full
+
+When `PRINT` reaches the bottom of the screen, a compiled program scrolls up and carries on, where a ZX81 stops with report 5 (screen full). Programs that print past the bottom on purpose to stop won't stop.
+
+### Some values aren't range checked
+
+A ZX81 stops with report B (integer out of range) or 3 (subscript wrong) for these; a compiled program carries on:
+
+- `POKE` with a value outside −255 to 255 (the low byte is stored), `PLOT` and `UNPLOT` outside 0–63 and 0–43, `CHR$` over 255, `TAB` with a negative number;
+- a string slice past the end of the string (`A$(5)` of a 3-letter string gives an empty string).
+
+**Way round it:** keep values in range; check a string's length with `LEN` before slicing it.
+
+### STR$ followed straight away by a slice
+
+`STR$ N(2 TO 3)` gives a different result from a ZX81.
+
+**Way round it:** put brackets round it, `(STR$ N)(2 TO 3)`, which works the same in both.
 
 ### Compiled programs run faster
 
@@ -58,7 +96,7 @@ Compiled programs are about 3 times faster than ZX81 BASIC in full floating poin
 
 ### Float islands and integer only behave differently by design
 
-In float islands and integer only modes, variables hold whole numbers from −32768 to 32767, division of whole numbers drops the fraction (`7/2` is 3), and numbers wrap round past 32767. A test such as `IF F/2<>INT (F/2)`, which looks for odd numbers, is never true there. **Full floating point**, the default, behaves like the ZX81. See the README's [plain-English explanation](README.md#what-float-islands-means-in-plain-words).
+In float islands and integer only modes, variables hold whole numbers from −32768 to 32767, division of whole numbers drops the fraction (`7/2` is 3), and numbers wrap round past 32767. A test such as `IF F/2<>INT (F/2)`, which looks for odd numbers, is never true there. Dividing by 0 gives 0 instead of report 6, `RND` gives different numbers from a ZX81, and a `STEP` that isn't whole is rounded (`STEP -0.25` becomes 0, so the loop never ends). **Full floating point**, the default, behaves like the ZX81. See the README's [plain-English explanation](README.md#what-float-islands-means-in-plain-words).
 
 ### DIM sizes must be constant, and arrays aren't bounds checked
 

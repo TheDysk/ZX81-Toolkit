@@ -356,7 +356,7 @@ namespace ZX81Compiler
                 string body = l.Substring(p);
                 try
                 {
-                    var lex = new Lexer(body, num, opt.LowerIsInverse);
+                    var lex = new Lexer(body, num, opt.LowerIsInverse, opt.Pre094);
                     var toks = lex.Run();
                     foreach (var w in lex.Warnings) diags.Add(new Diagnostic { BasicLine = num, SourceLine = i + 1, Message = w });
                     var par = new Parser { FullFloat = opt.FullFloat, Interpreted = opt.BasicOnly };

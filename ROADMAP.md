@@ -69,6 +69,6 @@ Until then: assemble with another tool (pasmo, sjasmplus or z88dk) into a `.bin`
 | 22 | **Code signing** | Sign the Windows programs so that Windows SmartScreen no longer warns that they come from an unknown publisher. | small (needs a certificate) |
 | 23 | **Installer** | An optional installer with Start menu shortcuts and file associations for `.p`, `.p81` and `.tzx` files. | small |
 
-## Already done (up to v0.9.3)
+## Already done (up to v0.9.4)
 
 For comparison, these are already in the toolkit: full floating point, float islands and integer only number modes; labels instead of line numbers; renumbering; 16K, 32K and 64K RAM packs; BASIC only output for any ZX81 from 1K; machine code in line 1 or line 0; reading the screen with `PEEK` as on a ZX81; listings with their own machine code in a `REM` (kept exactly as written); strings longer than 255 characters; the decompiler with control files; the .P Toolkit's editors; and reading and writing `.wav`, `.tzx`, `.p81` and ZX80 files. See the [README](README.md) and [VERSION_HISTORY.md](VERSION_HISTORY.md) for details.

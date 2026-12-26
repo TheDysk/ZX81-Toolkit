@@ -6,6 +6,27 @@ Every program in the toolkit (compiler, decompiler and .P Toolkit, GUI and comma
 
 ---
 
+## 0.9.4 (26 December 2026)
+
+Every ZX81 keyword was checked against the real ZX81 ROM; [COMMAND_COVERAGE.md](COMMAND_COVERAGE.md) lists them all and how each is compiled. These four differences were fixed:
+
+### Fixed
+
+- **Spaces in variable names.** The ZX81 ignores spaces in a name, so `HIGH SCORE` is the same variable as `HIGHSCORE`. The compiler stopped with an error; now it joins them as the ZX81 does.
+- **Keyword characters print as their words.** `PRINT CHR$ 245` printed `?`; now it prints ` PRINT `, with the ZX81's spacing, for every keyword code (`RND`, `INKEY$`, `PI`, `AT` … `COPY`), on the screen and the printer. `PRINT CHR$ 118` prints `?` as on a ZX81 instead of starting a new line.
+  - A keyword code in a string (`"\F5"`) is one character, as on a ZX81 (`LEN "\F5"` is 1); it used to be spelled out as letters.
+  - `""` in a string is code 192, as on a ZX81, so `CODE` and comparisons with `CHR$ 192` give the ZX81's answers.
+- **`NEXT` without `FOR`** stops with report 1, as on a ZX81, instead of carrying on.
+- **A `GOSUB` that never returns** stops with report 4 (out of memory), as on a ZX81, instead of overwriting memory. Each `GOSUB` checks the stack first; ordinary programs, even ones nesting hundreds of `GOSUB`s, aren't affected.
+
+### Also
+
+- New test `f10`, compared with the ZX81's own BASIC in both number modes, and `tests/cs/V094Test.cs`.
+- KNOWN_ISSUES.md lists the differences that remain: `VAL` and `INPUT` with variable names, `INPUT` limits, the screen scrolling when full, unchecked ranges, and `STR$` followed by a slice.
+- The decompiler still checks programs made by 0.9.3 and earlier against the way they were compiled. Recompile them to get these changes.
+
+---
+
 ## 0.9.3 (20 December 2026)
 
 ### New
