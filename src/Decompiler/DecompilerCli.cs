@@ -14,6 +14,11 @@
 //    --extract file  write the program as read from the input (e.g. a .wav) as a .p file
 //    --ctl file    control file (LABEL / COMMENT / CODE / DATA, see ControlFile.cs);
 //                  default: program.ctl next to the input, if there is one
+//    --explain     explain the machine code in words in the .asm (Explain.cs)
+//    --syntax s    the .asm for pasmo (default), sjasmplus or z88dk (AsmWriter.cs)
+//    --html file   the machine code as a web page (HtmlListing.cs)
+//    --make-ctl    run the program in the ZX81 ROM (--rom, --frames, --keys,
+//                  --no-random-keys) and write program.ctl from what ran (Zx81Trace.cs)
 //    --report      print the analysis report
 //  Exit codes: 0 = done, 1 = could not read the file (a tape that can't be decoded is
 //  reported with the [mm:ss.ms] time where it went wrong), 2 = bad arguments.
@@ -32,8 +37,8 @@ using System.Reflection;
 [assembly: AssemblyDescription("Turns ZX81 .p files back into BASIC listings and Z80 assembly")]
 [assembly: AssemblyProduct("ZX81 BASIC Toolkit")]
 [assembly: AssemblyCopyright("Copyright (c) Simon Round 2026")]
-[assembly: AssemblyVersion("0.9.4.0")]
-[assembly: AssemblyFileVersion("0.9.4.0")]
+[assembly: AssemblyVersion("0.9.5.0")]
+[assembly: AssemblyFileVersion("0.9.5.0")]
 
 namespace ZX81Compiler
 {
@@ -41,8 +46,11 @@ namespace ZX81Compiler
     {
         public static int Main(string[] args)
         {
-            string input = null, ctlFile = null, extract = null, txt = null, basic = null, asm = null, pout = null, pFrom = null;
-            bool report = false;
+            string input = null, ctlFile = null, extract = null, txt = null, basic = null, asm = null, pout = null, pFrom = null, html = null;
+            bool report = false, makeCtl = false;
+            string rom = null;
+            var asmOpts = new AsmOptions();
+            var trace = new TraceOptions();
             var audio = new AudioOptions();
             try
             {
@@ -56,6 +64,25 @@ namespace ZX81Compiler
                         case "--p": pout = args[++i]; break;
                         case "--p-from": pFrom = args[++i].ToLowerInvariant(); break;
                         case "--report": report = true; break;
+                        case "--explain": asmOpts.Explain = true; break;
+                        case "--html": html = args[++i]; break;
+                        case "--make-ctl": makeCtl = true; break;
+                        case "--rom": rom = args[++i]; break;
+                        case "--frames": trace.Frames = int.Parse(args[++i]); break;
+                        case "--no-random-keys": trace.RandomKeys = false; break;
+                        case "--keys":
+                            foreach (var k in args[++i].Split(','))
+                            {
+                                var kv = k.Split(':');
+                                trace.Keys.Add(new KeyValuePair<int, string>(int.Parse(kv[0]), kv[1].Trim().ToUpperInvariant()));
+                            }
+                            break;
+                        case "--syntax":
+                        {
+                            var sy = AsmOptions.ParseSyntax(args[++i]);
+                            if (sy == null) { Console.WriteLine("--syntax takes pasmo, sjasmplus or z88dk"); return 2; }
+                            asmOpts.Syntax = sy.Value; break;
+                        }
                         case "--extract": extract = args[++i]; break;
                         case "--ctl": ctlFile = args[++i]; break;
                         case "--wav-threshold": audio.Threshold = Percent(args[++i]); break;
@@ -103,7 +130,34 @@ namespace ZX81Compiler
                 Console.WriteLine("Control file " + ctlFile + ": " + ctl.Summary(false));
                 foreach (var pr in ctl.Problems) Console.WriteLine("  Warning: " + pr);
             }
-            var r = Decompiler.Run(p, name, ctl);
+            if (makeCtl)
+            {
+                // run the program in the ZX81 ROM to find its code and data, and write program.ctl
+                string romFile = ToolConfig.FindRom(rom);
+                if (romFile == null)
+                {
+                    Console.WriteLine("--make-ctl needs the ZX81 ROM (8K), which isn't part of the Toolkit: give it with --rom file, " +
+                                      "set it in the decompiler (Options > ZX81 ROM), or put zx81.rom next to the programs.");
+                    return 2;
+                }
+                byte[] romBytes;
+                try { romBytes = File.ReadAllBytes(romFile); }
+                catch (Exception e) { Console.WriteLine("Could not read the ROM " + romFile + ": " + e.Message); return 1; }
+                if (romBytes.Length < 0x2000) { Console.WriteLine(romFile + " isn't a ZX81 ROM (it should be 8192 bytes)."); return 1; }
+                Console.WriteLine("Running " + name + " in the ZX81 ROM for " + trace.Frames + " frames (" + trace.Frames / 50 + " seconds" +
+                                  (trace.RandomKeys ? ", pressing keys at random" : "") + ")...");
+                var tr = Trace.Run(p, romBytes, trace);
+                var made = tr.ToControlFile(p, ctl);
+                string ctlOut = ctlFile ?? ControlFile.SidecarPath(input);
+                File.WriteAllText(ctlOut, tr.Header(name, trace) + made.Save(name), new UTF8Encoding(false));
+                Console.WriteLine("Written " + ctlOut + " (control file: " + made.Code.Count + " CODE and " + made.Data.Count + " DATA range(s)" +
+                                  (ctl != null ? ", with the labels and comments kept" : "") + ")");
+                Console.WriteLine("  " + tr.Runs + " run(s): " + string.Join("; ", tr.Endings.Distinct().Take(6)));
+                foreach (var n in tr.Notes) Console.WriteLine("  " + n);
+                ctl = made;
+                ctlFile = ctlOut;
+            }
+            var r = Decompiler.Run(p, name, ctl, asmOpts);
             if (lp.Converted) r.Report = "Opened from " + name + " (" + lp.Format + "):\n  " + string.Join("\n  ", lp.Notes) + "\n\n" + r.Report;
             string stem = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(input)), Path.GetFileNameWithoutExtension(input));
 
@@ -111,8 +165,14 @@ namespace ZX81Compiler
             Write(txt, r.Listing, "listing");
             if (r.Basic != null) Write(basic ?? stem + ".bas", r.Basic, "rebuilt BASIC");
             else if (basic != null) Console.WriteLine("No BASIC to rebuild: the program wasn't made by the ZX81 BASIC compiler.");
-            if (r.Asm != null) Write(asm ?? stem + ".asm", r.Asm, "machine code listing");
+            if (r.Asm != null) Write(asm ?? stem + ".asm", r.Asm, "machine code listing" + (asmOpts.Explain ? ", explained" : "") +
+                                     (asmOpts.Syntax != AsmSyntax.Pasmo ? ", for " + asmOpts.Syntax.ToString().ToLowerInvariant() : ""));
             else if (asm != null) Console.WriteLine("No machine code found, so no .asm written.");
+            if (html != null)
+            {
+                if (r.Code.Blocks.Count > 0) Write(html, HtmlListing.Build(p, r.Code, name, ctl), "machine code as a web page, explained");
+                else Console.WriteLine("No machine code found, so no web page written.");
+            }
             if (pout != null)
             {
                 bool fromBasic = pFrom == "basic" || (pFrom == null && r.Basic != null);
@@ -164,8 +224,30 @@ Output files (each defaults to the input's name with that extension):
                    and #CODE_LINE0 if the machine code was in line 0 (not line 1)
   --asm file       the machine code as a Z80 assembly listing (when there is any)
   --p file         also make a .p file from the text (not made unless asked)
+  --html file      the machine code as a web page: explained, with links between the
+                   routines, your .ctl labels and comments, and pictures of the data
   --p-from listing|basic   which text --p uses (default: basic if rebuilt, else listing)
   --extract file   write the program exactly as read (e.g. from a .wav) as a .p file
+
+Making a control file by running the program (needs the ZX81 ROM, not included):
+  --make-ctl       run the program in the ZX81 ROM, pressing keys at random, and write
+                   program.ctl (or the --ctl file): CODE for every byte run as an
+                   instruction, DATA for bytes the code used but never ran. LABEL and
+                   COMMENT lines of a control file already there are kept. The new file
+                   is then used for this decompile
+  --rom file       the ZX81 ROM (8K). Default: the decompiler's setting, ZX81_ROM in the
+                   environment, or zx81.rom next to the programs
+  --frames N       how long to run it: N frames, 50 a second (default 3000: 1 minute)
+  --keys list      keys to press, as frame:key,frame:key (e.g. 100:NL,200:5); a key is
+                   a letter, digit, NL (NEWLINE) or SPACE (BREAK)
+  --no-random-keys  press only the --keys keys
+
+The machine code listing (.asm):
+  --explain        explain each instruction in words beside it (what it does, ROM
+                   routines and system variables by name, with the nearest BASIC), and
+                   put a summary above each routine
+  --syntax name    which assembler the .asm is for: pasmo (the default), sjasmplus or
+                   z88dk (z88dk-z80asm). Each assembles it back to the same bytes
 
 Control file (.ctl): program.ctl next to the input is used automatically, or:
   --ctl file       use this control file. One directive per line (; starts a comment):

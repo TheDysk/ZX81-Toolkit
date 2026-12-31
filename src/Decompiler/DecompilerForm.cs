@@ -27,8 +27,8 @@ using System.Reflection;
 [assembly: AssemblyDescription("Turns ZX81 .p files back into BASIC listings and Z80 assembly")]
 [assembly: AssemblyProduct("ZX81 BASIC Toolkit")]
 [assembly: AssemblyCopyright("Copyright (c) Simon Round 2026")]
-[assembly: AssemblyVersion("0.9.4.0")]
-[assembly: AssemblyFileVersion("0.9.4.0")]
+[assembly: AssemblyVersion("0.9.5.0")]
+[assembly: AssemblyFileVersion("0.9.5.0")]
 
 namespace ZX81Compiler
 {
@@ -113,6 +113,7 @@ namespace ZX81Compiler
             Controls.Add(strip);
             MainMenuStrip = menu;
             AddControlFileMenu(file);      // File > Load / Save Control File, right-click in the Machine code tab
+            AddMachineCodeTools(opts, file, menu, tools);   // explain, assembler, web page, make a control file (V0.9.5)
             UiCommon.AcceptDrops(this, OpenFile);
         }
 
@@ -135,7 +136,8 @@ namespace ZX81Compiler
                 Cursor = Cursors.WaitCursor;
                 var p = PFile.Load(lp.P);
                 LoadSidecarFor(file);          // program.ctl, if there is one
-                result = Decompiler.Run(p, Path.GetFileName(file), ctl);
+                path = file;
+                result = Decompiler.Run(p, Path.GetFileName(file), ctl, AsmOpts);
                 if (lp.Converted) result.Report = "Opened from " + Path.GetFileName(file) + " (" + lp.Format + "):\n  " + string.Join("\n  ", lp.Notes) + "\n\n" + result.Report;
                 path = file;
                 listing.Text = UiCommon.Crlf(result.Listing);
@@ -224,7 +226,14 @@ Everything the compiler supports is recognised, including floating point (SIN, P
 Ordinary machine code (written by hand or by other tools) can't be turned back into BASIC. It is shown in the Machine code tab instead.
 
 # Machine code (.asm)
-Machine code is found by following every USR in the program: in REM lines, split across several lines, in the variables area or after the display file. Known ROM routines and system variables are shown by name, and the bytes after RST 28h (the ROM calculator) and RST 08h (error reports) are explained. The listing can be assembled again (e.g. with pasmo) to give the same bytes.
+Machine code is found by following every USR in the program: in REM lines, split across several lines, in the variables area or after the display file. Known ROM routines and system variables are shown by name, and the bytes after RST 28h (the ROM calculator) and RST 08h (error reports) are explained. The listing can be assembled again to give the same bytes.
+Explain the machine code (ticked at first) writes what each instruction does in words beside it: ""HL = D_FILE"", ""B = B - 1, and jump to L4096 unless B is now 0 (a counted loop, like FOR ... NEXT)"", ""call CLS: clear the screen (BASIC: CLS)"". Above each routine (each place the program starts, and everything it CALLs) a summary says what it uses: ROM routines, system variables, the keyboard, the screen, loops, copying, the routines it calls, and the nearest BASIC. The top of the listing says what each ROM routine and system variable it uses is for.
+Assembler chooses which assembler the .asm is for: pasmo (one binary, the gaps between blocks filled), sjasmplus or z88dk (one file for each block). The first lines of the listing say how to assemble it.
+File > Save machine code as a web page writes the explained listing as a web page: contents, links for every jump and call, ROM routines and system variables explained when you point at them, and pictures of the data as ZX81 characters and as 8x8 tiles.
+
+# Making a control file by running the program
+Tools > Make a control file by running the program runs it in the ZX81 ROM (without the picture), pressing keys at random, for as long as you choose (a minute of ZX81 time takes under a second). Every byte it runs becomes CODE and every byte its machine code uses but never runs becomes DATA, so code no USR reaches (through a jump table, say) is found. Your labels and comments are kept. Use File > Save Control File to keep it.
+It needs the ZX81 ROM, the 8K file an emulator uses (zx81.rom). It isn't part of the Toolkit because it is copyright: choose yours with Tools > Set the ZX81 ROM file, and it is remembered. zx81dc --make-ctl does the same (--rom, --frames, --keys).
 
 # Control files (.ctl)
 A control file tells the decompiler what it can't work out, and names things in the .asm. program.ctl next to the program is used automatically; File > Load Control File uses another, and File > Save Control File writes one. One directive per line (; or # starts a comment); addresses are decimal (16514) or hex (4082h, 0x4082, $4082):

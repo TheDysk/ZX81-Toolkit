@@ -30,6 +30,9 @@ namespace ZX81Compiler
         public string EmulatorPath = "";
         /// <summary>Its command line; {file} becomes the .p file's path.</summary>
         public string EmulatorArgs = DefaultArgs;
+        /// <summary>The ZX81 ROM file (8K), for running programs in the Toolkit itself
+        /// (the decompiler's "make a control file"). Not supplied: it is copyright.</summary>
+        public string RomPath = "";
         public const string DefaultArgs = "\"{file}\"";
         public const string FileName = "ZX81Toolkit.ini";
         const string OldFileName = "ZX81Toolset.ini", OldFolder = "ZX81Toolset";   // earlier versions
@@ -93,6 +96,7 @@ namespace ZX81Compiler
                     string key = l.Substring(0, eq).Trim().ToLowerInvariant(), val = l.Substring(eq + 1).Trim();
                     if (section == "emulator" && key == "path") c.EmulatorPath = val;
                     else if (section == "emulator" && key == "arguments") c.EmulatorArgs = val;
+                    else if (section == "rom" && key == "path") c.RomPath = val;
                 }
             }
             catch (IOException) { }
@@ -110,6 +114,9 @@ namespace ZX81Compiler
             sb.AppendLine("Path=" + EmulatorPath);
             sb.AppendLine("; its command line: {file} is replaced by the .p file");
             sb.AppendLine("Arguments=" + EmulatorArgs);
+            sb.AppendLine("[ROM]");
+            sb.AppendLine("; the ZX81 ROM (an 8K file such as zx81.rom), for running programs to make a control file");
+            sb.AppendLine("Path=" + RomPath);
             string path = ConfigPath();
             try { File.WriteAllText(path, sb.ToString()); return path; }
             catch (Exception e)
@@ -122,6 +129,19 @@ namespace ZX81Compiler
                 File.WriteAllText(alt, sb.ToString());
                 return alt;
             }
+        }
+
+        /// <summary>The ZX81 ROM to use: the file given, else the setting, else ZX81_ROM in the
+        /// environment, else zx81.rom next to the programs. Null if there is none.</summary>
+        public static string FindRom(string given)
+        {
+            if (!string.IsNullOrEmpty(given)) return given;
+            var c = Load();
+            if (c.RomPath.Length > 0 && File.Exists(c.RomPath)) return c.RomPath;
+            string env = Environment.GetEnvironmentVariable("ZX81_ROM");
+            if (!string.IsNullOrEmpty(env) && File.Exists(env)) return env;
+            string local = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "zx81.rom");
+            return File.Exists(local) ? local : null;
         }
 
         /// <summary>Is an emulator set up (and does the program exist)?</summary>

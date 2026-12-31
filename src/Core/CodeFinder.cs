@@ -356,76 +356,10 @@ namespace ZX81Compiler
         // ------------------------------------------------------------------
         /// <summary>The machine code and data as an assembly listing that assemblers such as
         /// pasmo or z80asm can assemble back to the same bytes (ORG + DB/instructions).</summary>
-        public static string ToAsm(PFile p, CodeAnalysis ca, string sourceName, ControlFile ctl = null)
+        public static string ToAsm(PFile p, CodeAnalysis ca, string sourceName, ControlFile ctl = null, AsmOptions opts = null)
         {
-            var used = new SortedDictionary<int, string>();
-            Func<int, bool> inBlock = x => ca.Blocks.Any(b => x >= b[0] && x < b[1]);
-            Func<int, string> label = a =>
-            {
-                string cl;
-                if (ctl != null && ctl.Labels.TryGetValue(a, out cl)) { if (!inBlock(a)) used[a] = cl; return cl; }   // the control file's name
-                if (ctl != null && ctl.Labels.TryGetValue(a - 1, out cl) && !ca.Labels.Contains(a)) { if (!inBlock(a - 1)) used[a - 1] = cl; return cl + "+1"; }
-                if (ca.Labels.Contains(a)) return "L" + a.ToString("X4");
-                string k = Z80Disasm.KnownLabel(a);
-                if (k != null && !k.EndsWith("+1")) { used[a] = k; return k; }
-                if (k != null) { used[a - 1] = k.Substring(0, k.Length - 2); return k; }
-                return null;
-            };
-            var body = new StringBuilder();
-            foreach (var blk in ca.Blocks)
-            {
-                body.AppendLine();
-                body.AppendLine("; ---- " + p.Region(blk[0]) + " ----");
-                body.AppendLine("        ORG " + Z80Disasm.Hex(blk[0], 4));
-                int a = blk[0];
-                while (a < blk[1])
-                {
-                    string own = null;
-                    if (ctl != null) ctl.Labels.TryGetValue(a, out own);
-                    if (own != null) body.AppendLine(own + ":");
-                    else if (ca.Labels.Contains(a)) body.AppendLine("L" + a.ToString("X4") + ":");
-                    if (ca.InstrStarts.Contains(a))
-                    {
-                        var ins = Z80Disasm.Decode(p.Mem, a, label);
-                        if (a + ins.Len <= blk[1])
-                        {
-                            CommentsFor(body, ctl, a, a + ins.Len);
-                            body.Append("        ").Append(ins.Text.PadRight(24)).Append("; ").Append(a.ToString("X4")).Append("  ");
-                            for (int k = 0; k < ins.Len; k++) body.Append(p.Mem[a + k].ToString("X2")).Append(' ');
-                            body.AppendLine();
-                            a += ins.Len;
-                            continue;
-                        }
-                    }
-                    // data: up to 8 bytes, stopping at the next label or instruction
-                    var db = new List<string>();
-                    int st = a;
-                    do { db.Add(Z80Disasm.Hex(p.Mem[a], 2)); a++; }
-                    while (a < blk[1] && db.Count < 8 && !ca.InstrStarts.Contains(a) && !ca.Labels.Contains(a) &&
-                           (ctl == null || (!ctl.Labels.ContainsKey(a) && !ctl.Comments.ContainsKey(a))));
-                    CommentsFor(body, ctl, st, a);
-                    body.Append("        DB ").Append(string.Join(",", db).PadRight(22)).Append("; ").Append(st.ToString("X4"));
-                    if (ca.CalcBytes[st]) body.Append("  " + Z80Disasm.CalcComment(p.Mem, st, a - st));
-                    body.AppendLine();
-                }
-            }
-            var sb = new StringBuilder();
-            sb.AppendLine("; Machine code from " + sourceName);
-            sb.AppendLine("; Disassembled by the ZX81 BASIC Toolkit decompiler.");
-            sb.AppendLine(";");
-            foreach (var e in ca.Entries) sb.AppendLine("; Entry: " + Z80Disasm.Hex(e.Address, 4) + " (" + e.Address + ") - " + e.Source);
-            foreach (var n in ca.Notes) sb.AppendLine("; " + n);
-            if (ctl != null)
-            {
-                sb.AppendLine("; Control file: " + ctl.Summary());
-                foreach (var kv in ctl.Comments.Where(kv => !inBlock(kv.Key)))
-                    foreach (var t in kv.Value) sb.AppendLine("; " + Z80Disasm.Hex(kv.Key, 4) + ": " + t);
-            }
-            sb.AppendLine();
-            foreach (var kv in used) sb.AppendLine((kv.Value + "").PadRight(12) + "EQU " + Z80Disasm.Hex(kv.Key, 4));
-            sb.Append(body);
-            if (ca.Blocks.Count == 0) sb.AppendLine("; (no machine code found)");
-            return sb.ToString();
+            // AsmWriter.cs does the work (shared with the web page, HtmlListing.cs)
+            return AsmWriter.Render(AsmWriter.Build(p, ca, sourceName, ctl, opts), opts);
         }
     }
 }

@@ -97,7 +97,7 @@ namespace ZX81Compiler
             if (result == null) return;
             int k = result.Report.IndexOf("File: ");
             string before = k > 0 ? result.Report.Substring(0, k) : "";     // e.g. "Opened from game.wav ..."
-            result = Decompiler.Run(result.File, result.Name, ctl);
+            result = Decompiler.Run(result.File, result.Name, ctl, AsmOpts);
             result.Report = before + result.Report;
             asm.Text = UiCommon.Crlf(result.Asm ?? "; No machine code found.");
             report.Text = UiCommon.Crlf(result.Report);
@@ -107,7 +107,7 @@ namespace ZX81Compiler
         void RedrawAsm()
         {
             int pos = asm.SelectionStart, first = asm.GetLineFromCharIndex(asm.GetCharIndexFromPosition(new Point(2, 2)));
-            result.Asm = result.Code.Blocks.Count > 0 ? CodeFinder.ToAsm(result.File, result.Code, result.Name, ctl) : null;
+            result.Asm = result.Code.Blocks.Count > 0 ? CodeFinder.ToAsm(result.File, result.Code, result.Name, ctl, AsmOpts) : null;
             asm.Text = UiCommon.Crlf(result.Asm ?? "; No machine code found.");
             // back to where we were
             int ci = asm.GetFirstCharIndexFromLine(Math.Min(asm.Lines.Length - 1, first + 30));

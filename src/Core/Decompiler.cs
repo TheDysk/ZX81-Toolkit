@@ -51,7 +51,7 @@ namespace ZX81Compiler
     public static class Decompiler
     {
         /// <summary>Decompile a program. ctl: a control file (LABEL, COMMENT, CODE, DATA) or null.</summary>
-        public static DecompileResult Run(PFile p, string name, ControlFile ctl = null)
+        public static DecompileResult Run(PFile p, string name, ControlFile ctl = null, AsmOptions asm = null)
         {
             var r = new DecompileResult { File = p, Name = name, Control = ctl };
             r.Code = CodeFinder.Analyze(p, ctl);
@@ -66,7 +66,7 @@ namespace ZX81Compiler
             string body = Basic81.ProgramText(p, new DetokOptions { Style = ListStyle.Exact }, out esc);
             r.EscapedLines = esc;
             r.Listing = Header(p, name, "BASIC listing exactly as stored", r) + VariablesComment(p) + body;
-            r.Asm = r.Code.Blocks.Count > 0 ? CodeFinder.ToAsm(p, r.Code, name, ctl) : null;
+            r.Asm = r.Code.Blocks.Count > 0 ? CodeFinder.ToAsm(p, r.Code, name, ctl, asm) : null;
             r.Report = MakeReport(p, name, r);
             return r;
         }
