@@ -196,6 +196,30 @@ grep -q "Control file /tmp/zx81ctl/m.ctl" /tmp/zx81ctl/out.txt && grep -q "CALL 
 printf 'LABEL 4082h other\n' > /tmp/zx81ctl/other.ctl
 mono build/zx81dc.exe /tmp/zx81ctl/m.p --ctl /tmp/zx81ctl/other.ctl --txt /dev/null --basic /dev/null --asm /tmp/zx81ctl/m2.asm > /dev/null
 grep -q "^other:" /tmp/zx81ctl/m2.asm && ! grep -q "helper" /tmp/zx81ctl/m2.asm && echo "zx81dc --ctl file: ok" || echo "zx81dc --ctl: FAIL"
+echo "-- explained disassembly, web page, Z80 emulator, making a control file (V0.9.5)"
+mcs -langversion:5 -nowarn:414,219,168 -out:/tmp/v095test.exe src/Core/*.cs tests/cs/V095Test.cs
+mono /tmp/v095test.exe tests/zx81.rom | grep -v "^ok    "
+mono build/zx81dc.exe tests/m1.p --explain --html /tmp/zx81ctl/m1.html --asm /tmp/zx81ctl/m1.asm --txt /dev/null --basic /dev/null > /dev/null
+grep -q "; Routine L4082" /tmp/zx81ctl/m1.asm && grep -q "href=\"#a" /tmp/zx81ctl/m1.html && echo "zx81dc --explain --html: ok" || echo "zx81dc --explain --html: FAIL"
+if [ -n "$ROM" ]; then
+  cp tests/m1.p /tmp/zx81ctl/m1.p; rm -f /tmp/zx81ctl/m1.ctl
+  mono build/zx81dc.exe /tmp/zx81ctl/m1.p --make-ctl --rom tests/zx81.rom --frames 400 --no-random-keys --txt /dev/null --basic /dev/null --asm /dev/null > /dev/null
+  grep -q "^CODE    4082h" /tmp/zx81ctl/m1.ctl && echo "zx81dc --make-ctl: ok ($(grep -c '^CODE' /tmp/zx81ctl/m1.ctl) CODE, $(grep -c '^DATA' /tmp/zx81ctl/m1.ctl) DATA)" || echo "zx81dc --make-ctl: FAIL"
+  echo "-- the emulator --make-ctl uses, against tests/run81.py (screens, as BASIC and compiled)"
+  python3 tests/tracecheck.py tests/t1.bas tests/t2.bas tests/t8.bas tests/t9.bas tests/t10.bas tests/f1.bas tests/f2.bas tests/f3.bas \
+    tests/f4.bas tests/f5.bas tests/f7.bas tests/f9.bas tests/f10.bas tests/m1.bas | tail -12
+fi
+echo "-- the .asm assembled by pasmo, sjasmplus and z88dk-z80asm (those that are installed)"
+for t in pasmo sjasmplus z88dk; do
+  case $t in pasmo) exe=${PASMO:-pasmo};; sjasmplus) exe=${SJASMPLUS:-sjasmplus};; z88dk) exe=${Z88DK_Z80ASM:-z88dk-z80asm};; esac
+  if ! command -v $exe > /dev/null 2>&1; then echo "$t: not installed, skipped"; continue; fi
+  for f in tests/m1.p tests/f1.p tests/t5.p; do
+    for ex in "" --explain; do
+      mono build/zx81dc.exe $f --syntax $t $ex --asm /tmp/zx81ctl/asmchk.asm --txt /dev/null --basic /dev/null > /dev/null
+      echo "$(basename $f) ${ex:-plain}: $(python3 tests/assemblers.py $t /tmp/zx81ctl/asmchk.asm $f | tail -1)"
+    done
+  done
+done
 echo "-- .P Toolkit screen and tile editors: bytes written back, system variables kept right"
 mcs -langversion:5 -nowarn:414,219,168 -out:/tmp/edittest.exe src/Core/*.cs tests/cs/EditTest.cs
 mono /tmp/edittest.exe | grep -v "^ok    "

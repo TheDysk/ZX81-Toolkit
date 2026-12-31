@@ -6,6 +6,32 @@ Every program in the toolkit (compiler, decompiler and .P Toolkit, GUI and comma
 
 ---
 
+## 0.9.5 (31 December 2026)
+
+New tools in the decompiler for understanding machine code, especially for people who don't read Z80 assembler.
+
+### New
+
+- **Machine code explained in words.** Each instruction in the `.asm` listing can have what it does in plain English beside it, with a summary above each routine. This is on by default in the decompiler window (**Explain the machine code**) and `zx81dc --explain` on the command line.
+  - Examples: "HL = D_FILE", "B = B - 1, and jump to L4096 unless B is now 0 (a counted loop, like FOR ... NEXT)", "call CLS: clear the screen (BASIC: CLS)", "test bit 7 of CDFLAG".
+  - Each routine's summary covers where it is called from, how it ends, and the ROM routines, system variables and ports it uses. It also gives the loops, whether it copies or fills memory or works on the screen, and the nearest BASIC.
+  - The listing starts with the ROM routines and system variables used, and what each is for.
+  - See [Machine code explained in words](README.md#machine-code-explained-in-words-since-095).
+- **The machine code as a web page** (**File → Save machine code as a web page**, `zx81dc --html file`): the explained listing as one page that opens in any browser. It has a contents list of routines, every jump and call as a link, ROM routines and system variables explained on hover, the control file's labels and comments, and pictures of the data (as ZX81 characters and as 8×8 tiles).
+- **The `.asm` for other assemblers** (**Assembler** in the window, `zx81dc --syntax pasmo|sjasmplus|z88dk`). pasmo (the default) makes one binary. The sjasmplus and z88dk versions write one file per block. All three were tested with the real assemblers and give the same bytes.
+- **Make a control file by running the program** (**Tools → Make a control file by running the program**, `zx81dc --make-ctl`).
+  - The program runs in the ZX81 ROM inside the decompiler, with random key presses. Every byte it runs becomes `CODE`, and bytes its machine code uses but never runs become `DATA`. That finds code no `USR` reaches directly, such as code reached through jump tables.
+  - It needs your own ZX81 ROM file (not included: it is copyright). Choose it once with **Tools → Set the ZX81 ROM file**, or use `--rom file`.
+  - It runs on a new Z80 emulator in the Toolkit (the complete instruction set, documented and undocumented), checked against the test harness on 28 screens.
+
+### Also
+
+- The settings file (`ZX81Toolkit.ini`) has a `[ROM]` section for the ROM file.
+- New tests: `tests/cs/V095Test.cs`, `tests/tracecheck.py` (the emulator against `run81.py`) and `tests/assemblers.py` (the `.asm` through pasmo, sjasmplus and z88dk-z80asm, those that are installed).
+- ROADMAP.md items 13, 14 and 15 are done.
+
+---
+
 ## 0.9.4 (26 December 2026)
 
 Every ZX81 keyword was checked against the real ZX81 ROM; [COMMAND_COVERAGE.md](COMMAND_COVERAGE.md) lists them all and how each is compiled. These four differences were fixed:

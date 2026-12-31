@@ -371,9 +371,78 @@ GUI: open a `.p` file (Ctrl+O, or drag it onto the window). Tapes and the other 
 | Report | What was found: lines, machine code blocks and where they start, autorun, problems |
 | Listing | The BASIC listing (editable) |
 | BASIC (rebuilt) | Only for programs made by the compiler: the recovered BASIC source (editable) |
-| Machine code | The `.asm` listing |
+| Machine code | The `.asm` listing, explained in words (see below) |
 
-The **File** menu saves the listing (`.txt`), the rebuilt BASIC (`.bas`) and the machine code (`.asm`), and **Make .p file from this tab** turns the Listing or BASIC tab into a new `.p` file. The rebuilt BASIC can also be opened in the compiler and compiled again.
+The **File** menu saves the listing (`.txt`), the rebuilt BASIC (`.bas`), the machine code (`.asm`) and the machine code as a web page (`.html`), and **Make .p file from this tab** turns the Listing or BASIC tab into a new `.p` file. The rebuilt BASIC can also be opened in the compiler and compiled again. Above the tabs, **Explain the machine code** turns the explanations on or off, and **Assembler** chooses which assembler the `.asm` is written for.
+
+### Machine code explained in words (since 0.9.5)
+
+You don't have to read Z80 assembler to follow a listing. With **Explain the machine code** ticked (in the GUI; `zx81dc --explain` on the command line), each instruction has what it does in words beside it, and each routine has a summary above it:
+
+```
+; Routine L4082 (USR in the compiled program): 20 instructions, returns (RET)
+;   Copies bytes in the screen memory: moves part of the picture (scrolling, or moving a shape)
+;   In BASIC terms: PRINT AT (writing into the screen memory)
+;   Reads system variables: D_FILE
+;   Loops: 3 (jumps back to repeat instructions, like FOR ... NEXT or GOTO)
+L4082:
+        LD HL,(D_FILE)          ; 4082  2A 0C 40      HL = D_FILE
+        LD DE,0272h             ; 4085  11 72 02      DE = 626
+        ADD HL,DE               ; 4088  19            HL = HL + DE
+        ...
+        LD A,(HL)               ; 4096  7E            A = the byte at HL
+        LD (DE),A               ; 4097  12            store A in the byte at DE
+        DJNZ L4096              ; 409A  10 FA         B = B - 1, and jump to L4096 unless B is now 0 (a counted loop, like FOR ... NEXT)
+```
+
+- Every instruction is explained, including the undocumented ones. Conditions are given in words ("if not 0 (not equal)", "if carry (smaller)"), and a character about to be printed is named (`A = 38 ("A")`).
+- ROM routines are named with what they do and the nearest BASIC: `call CLS: clear the screen (BASIC: CLS)`, `call KEYBOARD: read the keyboard ... (BASIC: INKEY$)`. `RST 08h` gives its report.
+- System variables are named, also when they are reached through IY: `BIT 7,(IY+3Bh)` is "test bit 7 of CDFLAG". Port FEh is the keyboard, and FDh and FEh turn the display off and on.
+- A **routine** is each place the program starts (its `USR` calls) and everything it `CALL`s. Each summary says how it ends, where it is called from, the ROM routines and system variables it uses, the loops in it, whether it reads the keyboard, copies or fills memory or works on the screen directly, the routines it calls, and the nearest BASIC.
+- The top of the listing lists the ROM routines and system variables the program uses, with what each is for.
+- The explanations are comments, so the listing still assembles to the same bytes.
+
+### The machine code as a web page (since 0.9.5)
+
+**File → Save machine code as a web page** (`zx81dc --html file`) writes the explained listing as one web page that opens in any browser and needs nothing else (no internet connection):
+
+- a list of contents with every block and routine and its summary, each a link to where it starts;
+- the listing, with each instruction's address, bytes and explanation, and every jump and call a link to its target. Hovering over a ROM routine or system variable shows what it is;
+- the labels and comments from the program's control file;
+- a picture of each run of data, shown two ways: as ZX81 characters, 32 to a row as on the screen (to spot screens, maps and messages), and as 8×8 tiles, one byte per row of dots (to spot character sets and graphics).
+
+### Assembling the .asm with other assemblers (since 0.9.5)
+
+The `.asm` is written for **pasmo** unless you choose otherwise (**Assembler** in the GUI, `zx81dc --syntax` on the command line). Each listing says at the top how to assemble it:
+
+| Assembler | Option | Assemble with | Output |
+|---|---|---|---|
+| pasmo | `--syntax pasmo` (the default) | `pasmo --bin game.asm game.bin` | one file from the first block to the last, the gaps filled with 0 |
+| sjasmplus | `--syntax sjasmplus` | `sjasmplus game.asm` | one file per block, `game_4082.bin` … (an `OUTPUT` line before each block) |
+| z88dk | `--syntax z88dk` | `z88dk-z80asm -b -ogame.bin game.asm` | one file per block, `game_code_4082.bin` … (a `SECTION` for each block) |
+
+All three were tested with the real assemblers (pasmo 0.5.3, sjasmplus 1.24, z88dk-z80asm 2026): every Z80 instruction, every ROM and system variable name, compiled programs and hand-written machine code all assemble back to the same bytes, with or without the explanations. The test suite checks this with whichever of them are installed (`tests/assemblers.py`). Names you give in a control file must also suit the assembler you use.
+
+### Making a control file by running the program (since 0.9.5)
+
+Machine code that no `USR` reaches directly (code reached through a jump table, for example) is only found if a control file marks it. The decompiler can make that control file for you by running the program. Use **Tools → Make a control file by running the program** in the GUI, or `zx81dc game.p --make-ctl` on the command line:
+
+- The program runs in the ZX81's own ROM inside the decompiler, without the TV picture. It starts as on a real ZX81 after `LOAD`: from its auto-run line, or line 1.
+- Keys are pressed at random, so menus are passed and some of the game is played. It runs for 60 seconds of ZX81 time by default, which takes well under a second. Each time the program stops it is started again.
+- Every byte run as an instruction becomes a `CODE` range, and bytes the machine code reads or writes but never runs become `DATA`. `LABEL` and `COMMENT` lines of a control file that is already there are kept.
+- In the GUI the new control file is used at once; use **File → Save Control File** to keep it. `zx81dc` writes `game.ctl` (or the `--ctl` file) and uses it for that run.
+
+**It needs the ZX81 ROM**, the 8K file an emulator uses (such as `zx81.rom`). It isn't part of the Toolkit because it is copyright. Choose it once in **Tools → Set the ZX81 ROM file** (it is remembered in `ZX81Toolkit.ini`), or give it with `--rom file`, set `ZX81_ROM`, or put `zx81.rom` next to the programs.
+
+| Option | Meaning |
+|---|---|
+| `--make-ctl` | Run the program and write `program.ctl` (or the `--ctl` file) |
+| `--rom file` | The ZX81 ROM |
+| `--frames N` | How long to run it: N frames, 50 a second (default 3000, one minute) |
+| `--keys list` | Keys to press, as `frame:key,…` (e.g. `100:NL,200:5`); a key is a letter, digit, `NL` (NEWLINE) or `SPACE` (BREAK) |
+| `--no-random-keys` | Press only the `--keys` keys |
+
+Only code the run reaches is found. Run it for longer, or with keys that play the game further, to find more. The limits are in [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 
 ### Control files (.ctl)
 
@@ -394,7 +463,7 @@ In the GUI, right-click a line of the **Machine code** tab for **Rename Label** 
 Command line:
 
 ```
-zx81dc program.p [--txt file] [--basic file] [--asm file] [--p file] [--p-from listing|basic] [--extract file] [--ctl file] [--wav-threshold N] [--wav-hysteresis N] [--wav-invert] [--report]
+zx81dc program.p [--txt file] [--basic file] [--asm file] [--html file] [--explain] [--syntax pasmo|sjasmplus|z88dk] [--p file] [--p-from listing|basic] [--extract file] [--ctl file] [--make-ctl [--rom file] [--frames N] [--keys list] [--no-random-keys]] [--wav-threshold N] [--wav-hysteresis N] [--wav-invert] [--report]
 ```
 
 The input can also be a `.wav` recording, a `.tzx`, a `.p81` or a ZX80 `.o`/`.80` file. If a recording can't be read, `zx81dc` prints where it went wrong, e.g. `[00:03.400] the recording ends in the middle of the program (107 of 1893 program bytes read)`, and exits with code 1.
@@ -406,6 +475,10 @@ With no options it writes `program.txt`, plus `program.bas` if the BASIC could b
 | `--txt file` | Write the BASIC listing here |
 | `--basic file` | Write the rebuilt BASIC here (compiled programs only) |
 | `--asm file` | Write the machine code listing here |
+| `--explain` | Explain each instruction in words, with a summary above each routine ([details](#machine-code-explained-in-words-since-095)) |
+| `--syntax name` | Write the `.asm` for `pasmo` (the default), `sjasmplus` or `z88dk` ([details](#assembling-the-asm-with-other-assemblers-since-095)) |
+| `--html file` | Write the machine code as a web page, explained ([details](#the-machine-code-as-a-web-page-since-095)) |
+| `--make-ctl` | Run the program in the ZX81 ROM and make a control file from what it ran (`--rom`, `--frames`, `--keys`, `--no-random-keys`; [details](#making-a-control-file-by-running-the-program-since-095)) |
 | `--p file` | Also write a new `.p` file |
 | `--p-from listing\|basic` | Make that `.p` from the listing (default) or from the rebuilt BASIC |
 | `--extract file` | Write the program exactly as read from the input as a `.p` file (e.g. to turn a `.wav` into a `.p`) |
@@ -420,7 +493,7 @@ The decompiler needs no number-mode option: it reads the mode from the program's
 
 Limits:
 
-- Machine code is only found if something reaches it: a `USR` call the decompiler can evaluate, or a jump or call from code it has already found. Code started in other ways, such as by a `POKE` into the stack, is shown as data, unless a [control file](#control-files-ctl) marks it with `CODE`. The .P Toolkit's **Decode everything as Z80** switch shows it anyway.
+- Machine code is only found if something reaches it: a `USR` call the decompiler can evaluate, or a jump or call from code it has already found. Code started in other ways, such as by a `POKE` into the stack, is shown as data, unless a [control file](#control-files-ctl) marks it with `CODE`. [Running the program](#making-a-control-file-by-running-the-program-since-095) makes such a control file for you. The .P Toolkit's **Decode everything as Z80** switch shows it anyway.
 - Rebuilding BASIC only works for programs made by this compiler. Other machine code is given as assembly.
 
 ## The .P Toolkit
@@ -579,6 +652,7 @@ A shell alias saves typing, for example `alias zx81c='mono ~/ZX81-Toolkit/build/
 - labels (`tests/cs/LabelTest.cs`): a labelled listing compiles to exactly the same code as the numbered one; mixed numbering; every label error with its text line; renumbering (the renumbered program compiles to identical code; calculated GOTOs are warned about);
 - control files (`tests/cs/CtlTest.cs`): parsing every address form, `LABEL` and `COMMENT` in the `.asm`, `CODE` tracing and range decoding, `DATA` stopping tracing, and the `.asm` reassembling to the same bytes; then `zx81dc` with `program.ctl` and with `--ctl`;
 - listings with their own machine code (`tests/cs/KeepTest.cs`): which lines are kept and that their bytes and address don't change, the compiled code's line and `RAND USR` address, every warning, line 0 turned off, lines written as `\hh` codes, long strings switched on only when needed and the capacity read back by the decompiler, programs from 0.9.2 still verified, and kept lines decompiled and recompiled to an identical `.p`;
+- the 0.9.5 decompiler tools (`tests/cs/V095Test.cs`): every Z80 instruction explained in words, routine summaries, the `.asm` for each assembler (and that the explained `.asm` still assembles), the web page, the Z80 emulator's results (DAA, flags, block moves, index registers, undocumented forms), and a control file made by running a program (with the ROM). `tests/tracecheck.py` runs programs in the emulator and in `tests/run81.py` and compares the screens; `tests/assemblers.py` assembles listings with pasmo, sjasmplus and z88dk-z80asm, those that are installed, and compares the bytes;
 - the 0.9.4 fixes (`tests/cs/V094Test.cs`): spaces in names, keyword codes and `""` as stored in strings, the `GOSUB` stack check and `NEXT` check, and programs made by 0.9.3 recognised and verified by the decompiler; a `GOSUB` that never returns is run and must stop with report 4;
 - the .P Toolkit's editors (`tests/cs/EditTest.cs`): drawn screen characters land at `D_FILE+1+row*33+col` with no system variable moving; a written-back tile changes only its 8 bytes; a new `REM` line of tiles moves `D_FILE`, `VARS`, `E_LINE`, `STKBOT` and `STKEND` by exactly its size, keeps `DF_CC`, the display file, the variables and the auto-run line, and errors are refused (collapsed display, keyword codes, an existing line number).
 
@@ -600,6 +674,7 @@ The harness doesn't emulate the display hardware or real tape and printer signal
 ```
 src/Core/        shared code: compiler, BASIC only output, labels and renumbering, .p file reader, listing,
                  Z80 disassembler, machine code finder, control files, BASIC recovery,
+                 machine code explained in words, the .asm and web page writers, Z80 emulator,
                  tape writing and reading (.wav/.tzx/.p81), ZX80 conversion, emulator
                  settings, .p edits made by the Toolkit
 src/Compiler/    compiler GUI and command line

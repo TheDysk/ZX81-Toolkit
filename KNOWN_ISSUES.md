@@ -1,6 +1,6 @@
 # Known issues
 
-Problems and limits in the current version of the ZX81 BASIC Toolkit (0.9.4) that are known but not fixed yet, with ways round them. Fixed problems move to [VERSION_HISTORY.md](VERSION_HISTORY.md).
+Problems and limits in the current version of the ZX81 BASIC Toolkit (0.9.5) that are known but not fixed yet, with ways round them. Fixed problems move to [VERSION_HISTORY.md](VERSION_HISTORY.md).
 
 Every ZX81 keyword, and how each one is compiled, is listed in [COMMAND_COVERAGE.md](COMMAND_COVERAGE.md). Some differences from ZX81 BASIC are deliberate, because they make compiled programs fast. Those are explained in the README under [Differences from ZX81 BASIC](README.md#differences-from-zx81-basic) and [Numbers](README.md#numbers-full-floating-point-float-islands-or-integer-only), and are only summarised here.
 
@@ -116,6 +116,14 @@ A compiled program has no BASIC to list, and nothing stopped to continue, so the
 
 - Only programs made by this compiler get their BASIC rebuilt. Other machine code, including the output of other ZX81 compilers, is disassembled, but not turned back into BASIC.
 - The BASIC rebuilt from a program made by 0.9.2 or earlier compiles with the fixes in the current version, so it may behave a little differently from the original program (see the first two compiler items above).
+- **Explanations** describe what each instruction does, not why: "HL = HL + DE" doesn't say that this finds a line of the screen. The routine summaries are worked out from what a routine uses (ROM routines, system variables, ports, loops, copying), so they are a guide, not a full description. Code reached only through a jump table or the stack has no summary unless a control file marks it as code.
+- **Making a control file by running the program** (`--make-ctl`):
+  - It needs your own copy of the ZX81 ROM.
+  - It only finds code the run reaches. Parts of a game reached only by playing well, or by a particular key, may be missed; run it for longer or give keys with `--keys`.
+  - The TV picture isn't made. Programs that draw their own picture (hi-res graphics using the display interrupt) don't run as they would on a ZX81, so less of them is found.
+  - Machine code copied somewhere else before it runs (above RAMTOP, say) isn't in the file, so it can't be listed. The control file says how many bytes that was.
+  - The ZX Printer, tape and the 50/60 Hz setting aren't there: `SAVE` and `COPY` do nothing, and `LOAD` and `NEW` end the run.
+- **Other assemblers:** names you give in a control file go into the `.asm` as they are, so they must be names your assembler accepts (not one of its own keywords).
 
 ## .P Toolkit
 

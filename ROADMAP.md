@@ -30,7 +30,7 @@ What it needs:
 - **The .P Toolkit:** an *Assemble into REM* option alongside *Inject Binary into REM*.
 - **Tests:** compared with pasmo over the full instruction set, every decompiled test program reassembled to the same bytes, and the resulting programs run in the test emulator.
 
-This is the groundwork for **inline assembly** (item 1), **machine code in a REM line** for BASIC only programs (item 10) and **output for other assemblers** (item 15), so it would come first.
+This is the groundwork for **inline assembly** (item 1) and **machine code in a REM line** for BASIC only programs (item 10), so it would come first. The decompiler's `.asm` already assembles with pasmo, sjasmplus and z88dk (since 0.9.5), so a listing it writes would load straight back in.
 
 Until then: assemble with another tool (pasmo, sjasmplus or z88dk) into a `.bin` file, and put it into a `REM` line with the .P Toolkit's *Inject Binary into REM*. Since 0.9.3 the compiler keeps that machine code when the BASIC is compiled.
 
@@ -47,9 +47,6 @@ Until then: assemble with another tool (pasmo, sjasmplus or z88dk) into a `.bin`
 
 | # | Enhancement | What it would do | Size |
 |---|---|---|---|
-| 13 | **Browsable HTML disassembly** | Web pages for a disassembled program, with links between routines, the comments and labels from its `.ctl` file, and pictures of graphics data. | medium |
-| 14 | **Create a `.ctl` file automatically** | Run the program in the built-in emulator, record which bytes are run as code, and write that out as `CODE` and `DATA` lines, as a starting point for a disassembly. | medium |
-| 15 | **Output for other assemblers** | Write `.asm` listings that pasmo, sjasmplus and z88dk's assembler can assemble back to the same bytes. | small |
 | 16 | **Recognise other compilers' output** | Spot programs made by other ZX81 BASIC compilers and describe their runtime, rather than treating them as unknown machine code. | medium |
 
 ## .P Toolkit
@@ -59,7 +56,7 @@ Until then: assemble with another tool (pasmo, sjasmplus or z88dk) into a `.bin`
 | 17 | **Record from a microphone or line-in** | Load a program straight from a real cassette player into the Toolkit, without saving a `.wav` first. | medium |
 | 18 | **Compare two programs** | Show the differences between two `.p` files byte by byte and BASIC line by line: handy for finding changes between versions, POKEs and patches. | small |
 | 19 | **Batch conversion** | Convert a whole folder at once: tapes to `.p` files, `.p` files to listings, or listings to `.p` files. | small |
-| 20 | **Built-in emulator** | Run the program inside the Toolkit (shared with item 2), with the memory map and variables updating as it runs. | large |
+| 20 | **Built-in emulator** | Run the program inside the Toolkit (shared with item 2), with the memory map and variables updating as it runs. The Z80 emulator that runs programs to make control files (0.9.5) is a start: it would need the TV picture and a window. | large |
 
 ## Distribution
 
@@ -69,6 +66,6 @@ Until then: assemble with another tool (pasmo, sjasmplus or z88dk) into a `.bin`
 | 22 | **Code signing** | Sign the Windows programs so that Windows SmartScreen no longer warns that they come from an unknown publisher. | small (needs a certificate) |
 | 23 | **Installer** | An optional installer with Start menu shortcuts and file associations for `.p`, `.p81` and `.tzx` files. | small |
 
-## Already done (up to v0.9.4)
+## Already done (up to v0.9.5)
 
-For comparison, these are already in the toolkit: full floating point, float islands and integer only number modes; labels instead of line numbers; renumbering; 16K, 32K and 64K RAM packs; BASIC only output for any ZX81 from 1K; machine code in line 1 or line 0; reading the screen with `PEEK` as on a ZX81; listings with their own machine code in a `REM` (kept exactly as written); strings longer than 255 characters; the decompiler with control files; the .P Toolkit's editors; and reading and writing `.wav`, `.tzx`, `.p81` and ZX80 files. See the [README](README.md) and [VERSION_HISTORY.md](VERSION_HISTORY.md) for details.
+For comparison, these are already in the toolkit: full floating point, float islands and integer only number modes; labels instead of line numbers; renumbering; 16K, 32K and 64K RAM packs; BASIC only output for any ZX81 from 1K; machine code in line 1 or line 0; reading the screen with `PEEK` as on a ZX81; listings with their own machine code in a `REM` (kept exactly as written); strings longer than 255 characters; the decompiler with control files; the machine code explained in words, as a web page with pictures of the data, and for pasmo, sjasmplus and z88dk (items 13 and 15 of earlier versions of this list); control files made by running the program in the ZX81 ROM (item 14); the .P Toolkit's editors; and reading and writing `.wav`, `.tzx`, `.p81` and ZX80 files. See the [README](README.md) and [VERSION_HISTORY.md](VERSION_HISTORY.md) for details.
