@@ -689,6 +689,7 @@ build.bat        build on Windows
 VERSION_HISTORY.md   what changed in each version
 KNOWN_ISSUES.md  known problems and limits, with ways round them
 COMMAND_COVERAGE.md  every ZX81 keyword and how it is compiled
+FEATURES.md      every feature of the five programs, one line each
 ROADMAP.md       enhancements being considered
 LICENSE          MIT licence
 ```
